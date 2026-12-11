@@ -4,8 +4,17 @@ import { usePlanner } from "./hooks/usePlanner";
 import { Dashboard } from "./pages/Dashboard";
 import { Journal } from "./pages/Journal";
 import { Planning } from "./pages/Planning";
+import { AccessGate } from "./components/AccessGate";
 
 export function App() {
+  return (
+    <AccessGate>
+      <WorkspaceApp />
+    </AccessGate>
+  );
+}
+
+function WorkspaceApp() {
   const [page, setPage] = useState<Page>("dashboard");
   // A request to open on the dashboard map when another page links to it.
   const [focusRequestId, setFocusRequestId] = useState<string | null>(null);
@@ -21,7 +30,9 @@ export function App() {
 
   return (
     <Shell page={page} onPageChange={changePage} planner={planner}>
-      {page === "dashboard" ? <Dashboard planner={planner} focusRequestId={focusRequestId} /> : null}
+      {page === "dashboard" ? (
+        <Dashboard planner={planner} focusRequestId={focusRequestId} />
+      ) : null}
       {page === "planning" ? <Planning planner={planner} onOpenRequest={openRequestOnMap} /> : null}
       {page === "analytics" ? <Journal planner={planner} onOpenRequest={openRequestOnMap} /> : null}
     </Shell>

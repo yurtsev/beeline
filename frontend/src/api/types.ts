@@ -1,11 +1,5 @@
 export type RequestStatus =
-  | "NOT_SENT"
-  | "SENT"
-  | "EN_ROUTE"
-  | "IN_PROGRESS"
-  | "COMPLETED"
-  | "OVERDUE"
-  | "CANCELLED";
+  "NOT_SENT" | "SENT" | "EN_ROUTE" | "IN_PROGRESS" | "COMPLETED" | "OVERDUE" | "CANCELLED";
 
 export type PlanStatus = "draft" | "approved" | "superseded" | "rejected";
 export type Priority = "normal" | "urgent";
@@ -313,7 +307,8 @@ export interface PlanDiffMetric {
 }
 
 export type BackendRegion = "vostok" | "yugo_vostok" | "yugotsentr";
-export type BackendEventType = "urgent_request" | "request_cancelled" | "engineer_unavailable" | "engineer_available";
+export type BackendEventType =
+  "urgent_request" | "request_cancelled" | "engineer_unavailable" | "engineer_available";
 export interface BackendUrgentRequest {
   external_id: number;
   type_bk: "global_problem" | "additional_order" | "local_request" | "connection";
@@ -339,14 +334,26 @@ export interface BackendPlanningEvent {
 }
 export interface BackendPlanningResult {
   status: string;
-  regions: Array<{ region: BackendRegion; status: string; plan_summary: Pick<BackendPlanSummary, "id" | "region" | "planning_date"> | null; error: { code: string; detail: string } | null }>;
+  regions: Array<{
+    region: BackendRegion;
+    status: string;
+    plan_summary: Pick<BackendPlanSummary, "id" | "region" | "planning_date"> | null;
+    error: { code: string; detail: string } | null;
+  }>;
 }
-export interface BackendEventResult { event_id: string; event_type: BackendEventType; plan: Pick<BackendPlanSummary, "id" | "region" | "planning_date"> }
-export interface BackendExport { url: string; expires_at: string; filename: string; content_type: string; size_bytes: number }
-export type BackendSkill =
-  | "local_works"
-  | "connection_and_orders"
-  | "emergency_works";
+export interface BackendEventResult {
+  event_id: string;
+  event_type: BackendEventType;
+  plan: Pick<BackendPlanSummary, "id" | "region" | "planning_date">;
+}
+export interface BackendExport {
+  url: string;
+  expires_at: string;
+  filename: string;
+  content_type: string;
+  size_bytes: number;
+}
+export type BackendSkill = "local_works" | "connection_and_orders" | "emergency_works";
 export type BackendVehicle = "car" | "pedestrian" | "bicycle" | "public_transport";
 
 export interface BackendInitialPlanningResponse {
@@ -427,7 +434,10 @@ export interface BackendEngineerTile {
 
 export interface BackendPlanDiff {
   /** Plan-level metrics of the base (before) and candidate (after) versions. */
-  summary?: Record<string, { before: number | string; after: number | string; delta: number | string }>;
+  summary?: Record<
+    string,
+    { before: number | string; after: number | string; delta: number | string }
+  >;
   requests: Array<{
     request_id: string;
     changes: string[];
@@ -549,7 +559,18 @@ export interface BackendManualPreview {
 export interface BackendManualIssue {
   request_id: string;
   engineer_id: string | null;
-  code: "unknown_request" | "duplicate_request" | "unknown_engineer" | "engineer_unavailable" | "skill" | "vehicle" | "window_order" | "no_route" | "window_passed" | "late" | "shift_end";
+  code:
+    | "unknown_request"
+    | "duplicate_request"
+    | "unknown_engineer"
+    | "engineer_unavailable"
+    | "skill"
+    | "vehicle"
+    | "window_order"
+    | "no_route"
+    | "window_passed"
+    | "late"
+    | "shift_end";
   at: string | null;
   limit: string | null;
 }
@@ -590,4 +611,8 @@ export interface BackendRequestDetail {
   required_vehicle_type: BackendVehicle | null;
   status: "not_sent" | "sent" | "on_the_way" | "in_progress" | "done" | "cancelled" | "overdue";
   created_at: string;
+}
+export interface BackendMapSettings {
+  api_key: string;
+  api_keys?: string[];
 }
