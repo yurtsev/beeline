@@ -8,7 +8,7 @@ def get_request_id() -> str:
     return _request_id.get()
 
 
-def set_request_id() -> str:
-    request_id = str(uuid4())
+def set_request_id(value: str | None = None) -> str:
+    request_id = value or str(uuid4())
     _request_id.set(request_id)
     return request_id

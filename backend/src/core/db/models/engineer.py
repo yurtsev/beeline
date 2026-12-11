@@ -10,6 +10,7 @@ from src.core.db.enums import Region, VehicleType
 from src.core.db.models.base import Base
 from src.core.db.models.engineer_skill import EngineerSkill
 from src.core.db.types import region_enum, vehicle_type_enum
+from src.core.workspace import BusinessClock
 
 
 class Engineer(Base):
@@ -37,5 +38,8 @@ class Engineer(Base):
 
     created_at: Mapped[datetime] = mapped_column(sa.DateTime(), server_default=sa.func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        sa.DateTime(), server_default=sa.func.now(), onupdate=sa.func.now()
+        sa.DateTime(),
+        server_default=sa.func.now(),
+        default=lambda: BusinessClock.now().replace(tzinfo=None),
+        onupdate=lambda: BusinessClock.now().replace(tzinfo=None),
     )

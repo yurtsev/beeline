@@ -25,6 +25,7 @@ from src.core.db.types import (
     skill_enum,
     vehicle_type_enum,
 )
+from src.core.workspace import BusinessClock
 
 
 class Request(Base):
@@ -82,7 +83,10 @@ class Request(Base):
 
     created_at: Mapped[datetime] = mapped_column(sa.DateTime(), server_default=sa.func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        sa.DateTime(), server_default=sa.func.now(), onupdate=sa.func.clock_timestamp()
+        sa.DateTime(),
+        server_default=sa.func.now(),
+        default=lambda: BusinessClock.now().replace(tzinfo=None),
+        onupdate=lambda: BusinessClock.now().replace(tzinfo=None),
     )
 
     __table_args__ = (

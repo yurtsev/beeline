@@ -121,6 +121,7 @@ from src.core.travel_matrix import (
     TravelMatrixUnavailableError,
 )
 from src.core.utils.initial_approval import InitialApprovalPolicy
+from src.core.workspace import BusinessClock
 
 
 @dataclass(frozen=True)
@@ -166,7 +167,7 @@ class PlanningService:
         region, books = next(iter(pair.items()))
         requests_book, engineers_book = books["requests"], books["engineers"]
         planning_date = min(item.window_start for item in requests_book.requests).date()
-        if planning_date != datetime.now(ZoneInfo("Europe/Moscow")).date():
+        if planning_date != BusinessClock.now(ZoneInfo("Europe/Moscow")).date():
             raise PlanningWrongDateError
         if any(item.window_start.date() != planning_date for item in requests_book.requests):
             raise PlanningFileValidationError
@@ -331,7 +332,7 @@ class PlanningService:
             plan.edited_from_plan_id = source.id if source else None
             if source is not None:
                 self._uow.plans.set_approval_status(
-                    source, ApprovalStatus.REJECTED, datetime.now(UTC).replace(tzinfo=None)
+                    source, ApprovalStatus.REJECTED, BusinessClock.now(UTC).replace(tzinfo=None)
                 )
             await self._uow.commit()
             return plan_id
@@ -351,7 +352,7 @@ class PlanningService:
         if (command.upload_id is None) == (command.source_plan_id is None):
             raise ManualRouteInvalid
         routes = self._manual_routes(command)
-        now = datetime.now(ZoneInfo("Europe/Moscow")).replace(tzinfo=None)
+        now = BusinessClock.now(ZoneInfo("Europe/Moscow")).replace(tzinfo=None)
         source = None
         if command.source_plan_id is not None:
             source = await self._uow.plans.get_by_id(command.source_plan_id)
@@ -521,7 +522,7 @@ class PlanningService:
         mode: DistributionMode | None,
         strategy: PlanStrategy | None,
     ) -> ReplanRegionResult:
-        cutoff_at = datetime.now(ZoneInfo("Europe/Moscow")).replace(tzinfo=None)
+        cutoff_at = BusinessClock.now(ZoneInfo("Europe/Moscow")).replace(tzinfo=None)
         try:
             await self._uow.plans.lock_region_day(region, cutoff_at.date())
             base = await self.prepare_replan_base(region, cutoff_at)
@@ -572,7 +573,7 @@ class PlanningService:
 
     async def create_event(self, request: EventPlanningCommand) -> EventPlanningResult:
         """Создаёт событие и кандидат плана в одной транзакции округа."""
-        now = datetime.now(ZoneInfo("Europe/Moscow"))
+        now = BusinessClock.now(ZoneInfo("Europe/Moscow"))
         cutoff = now.replace(tzinfo=None)
         try:
             await self._uow.plans.lock_region_day(request.region, cutoff.date())
@@ -907,7 +908,7 @@ class PlanningService:
                 unassigned_requests_count=(
                     calculated.metrics.unassigned_requests_count + len(unlocated_ids)
                 ),
-                created_at=datetime.now(UTC).replace(tzinfo=None),
+                created_at=BusinessClock.now(UTC).replace(tzinfo=None),
             )
         )
         await self._uow.flush()
@@ -961,7 +962,7 @@ class PlanningService:
         self, region: Region, cutoff_at: datetime | None = None
     ) -> ReplanBaseSnapshot:
         """Фиксирует current и полный вход округа для расчёта replan."""
-        cutoff = cutoff_at or datetime.now(ZoneInfo("Europe/Moscow")).replace(tzinfo=None)
+        cutoff = cutoff_at or BusinessClock.now(ZoneInfo("Europe/Moscow")).replace(tzinfo=None)
         planning_date = cutoff.date()
         current = await self._uow.plans.get_current(region, planning_date)
         initial_cutoff_at = await self._uow.plans.get_approved_initial_cutoff(region, planning_date)
@@ -1117,7 +1118,7 @@ class PlanningService:
         uploaded_objects: list[tuple[str, str]] = []
         planning_date = min(request.window_start for request in requests_workbook.requests).date()
         try:
-            if planning_date != datetime.now(ZoneInfo("Europe/Moscow")).date():
+            if planning_date != BusinessClock.now(ZoneInfo("Europe/Moscow")).date():
                 raise PlanningWrongDateError
             await self._uow.plans.lock_region_day(region, planning_date)
             if await self._uow.plans.has_approved_initial(region, planning_date):
@@ -1141,7 +1142,7 @@ class PlanningService:
                 region, requests_workbook, engineers_workbook, coordinates, uploaded_objects
             )
             await self._uow.flush()
-            cutoff_at = datetime.now(ZoneInfo("Europe/Moscow")).replace(tzinfo=None)
+            cutoff_at = BusinessClock.now(ZoneInfo("Europe/Moscow")).replace(tzinfo=None)
             plan_id = await self._calculate_and_persist_initial(
                 upload_id,
                 region,
@@ -1294,7 +1295,7 @@ class PlanningService:
                 unassigned_requests_count=(
                     calculated.metrics.unassigned_requests_count + len(unlocated_ids)
                 ),
-                created_at=datetime.now(UTC).replace(tzinfo=None),
+                created_at=BusinessClock.now(UTC).replace(tzinfo=None),
             )
         )
         # UUID-связи без ORM relationships не задают порядок INSERT при flush.

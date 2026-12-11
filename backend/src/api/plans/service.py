@@ -38,6 +38,7 @@ from src.core.s3 import (
     S3UnavailableError,
 )
 from src.core.utils.initial_approval import InitialApprovalPolicy
+from src.core.workspace import BusinessClock
 
 
 class PlanService:
@@ -47,7 +48,7 @@ class PlanService:
         self._uow = uow
 
     async def get_current(self, region: Region, planning_date: date | None = None) -> PlanDetailDTO:
-        target_date = planning_date or datetime.now(ZoneInfo("Europe/Moscow")).date()
+        target_date = planning_date or BusinessClock.now(ZoneInfo("Europe/Moscow")).date()
         plan = await self._uow.plans.get_current(region, target_date)
         if plan is None:
             raise PlanNotFoundError
@@ -76,7 +77,7 @@ class PlanService:
     async def approve(self, plan_id: uuid.UUID) -> PlanSummaryDTO:
         try:
             plan = await self._lock_pending_plan(plan_id)
-            now = datetime.now(UTC)
+            now = BusinessClock.now(UTC)
             decided_at = now.replace(tzinfo=None)
             local_now = now.astimezone(ZoneInfo("Europe/Moscow")).replace(tzinfo=None)
             await self._validate_approval(plan, local_now, decided_at)
@@ -98,7 +99,7 @@ class PlanService:
     async def reject(self, plan_id: uuid.UUID) -> PlanSummaryDTO:
         try:
             plan = await self._lock_pending_plan(plan_id)
-            decided_at = datetime.now(UTC).replace(tzinfo=None)
+            decided_at = BusinessClock.now(UTC).replace(tzinfo=None)
             self._uow.plans.set_approval_status(plan, ApprovalStatus.REJECTED, decided_at)
             if plan.triggered_by_event_id is not None:
                 event = await self._get_event(plan.triggered_by_event_id)
