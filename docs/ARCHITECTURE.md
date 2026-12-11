@@ -47,7 +47,7 @@ Backend-домены: `planning` создаёт версии, `plans` читае
 дневной архив. Поток зависимостей: router → domain service → UnitOfWork/repository →
 PostgreSQL; domain service также вызывает независимые core-сервисы. `dishka` передаёт
 зависимости; роутер не работает с БД напрямую. Правила изменения backend подробно
-описаны в [его архитектурных инструкциях](../backend/agents-docs/ARCHITECTURE.md).
+описаны в [архитектуре агентской методички](../.claude/docs/ARCHITECTURE.md).
 
 ## Состояние и время
 
@@ -61,6 +61,6 @@ PostgreSQL; domain service также вызывает независимые co
 - Оригинальные XLSX хранятся в S3-бакете загрузок с метаданными в БД. Временные
   экспорты имеют отдельный бакет/префикс и выдаются по подписанной ссылке.
 
-Техническая карта backend — [PROJECT_CONTEXT.md](../backend/agents-docs/PROJECT_CONTEXT.md).
+Техническая карта backend — [PROJECT_CONTEXT.md](../PROJECT_CONTEXT.md).
 Целевое продуктовое поведение — [user cases](../backend/docs/user-case/README.md).
 Если описание расходится с кодом, для фактического API проверяйте код и `/openapi.json`.

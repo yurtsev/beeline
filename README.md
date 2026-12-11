@@ -14,16 +14,17 @@
 Нужен только Docker с Compose v2.24+, а также ключи DaData и 2ГИС.
 
 ```bash
-cp -n backend/.env.example backend/.env   # если нет .env; впишите DADATA_API_KEY
-cp -n frontend/.env.example frontend/.env # если нет .env; впишите VITE_2GIS_KEY
+cp -n backend/.env.example backend/.env   # параметры контейнеров
+cp -n frontend/.env.example frontend/.env # upstream nginx
+cp -n backend/config.toml.example backend/config.toml # все настройки приложения и ключи
 docker compose up -d --build
 ```
 
 Это те же два файла, что и для разработки: отдельного корневого `.env` нет.
 
 Откройте <http://localhost:8088>. Это единственный адрес, нужный пользователю:
-nginx отдаёт приложение и сам проксирует `/api` на backend и `/dgis-routing` на 2ГИС,
-добавляя ключ маршрутов на сервере. Поэтому в браузере не видно ни адреса backend,
+nginx отдаёт приложение и проксирует `/api` и `/dgis-routing` на backend.
+Backend выбирает ключ маршрутов из пула и кэширует ответ. В браузере не видно ни адреса backend,
 ни ключа маршрутизации; виден только ключ карты MapGL — он публичный по своей
 природе, ограничьте его по домену в кабинете 2ГИС. Postgres, MinIO, backend и
 мониторинг слушают только `127.0.0.1`. Чтобы открыть приложение в локальной сети,
@@ -33,9 +34,12 @@ nginx отдаёт приложение и сам проксирует `/api` н
 без `--no-deps` Compose пересоздаст и backend.
 
 Сервисы бэкенда описаны в `backend/docker-compose.yml` и подключаются корневым
-`docker-compose.yml` со своим `backend/.env`; `backend/config.toml` необязателен — ключи
-можно задать в `backend/.env`. Фронтенд в Docker берёт ключи 2ГИС из `frontend/.env`:
-ключ карты попадает в сборку, ключ маршрутов (`DGIS_ROUTING_KEY`) — только в nginx.
+`docker-compose.yml` со своим `backend/.env`: в нём только параметры контейнеров.
+`backend/config.toml` монтируется read-only в backend, migrate и настройщик lifecycle.
+API-ключи задаются только в TOML: `geocoding.api_keys`, `dgis.api_keys`,
+`dgis.routing_api_keys`; публичные ключи карты — `map.api_keys`.
+Браузер получает только публичный пул через `GET /api/map/config`, не из сборки.
+Одиночный `map.api_key` поддерживается как последний резервный ключ.
 
 ## Разработка
 
@@ -46,9 +50,8 @@ cd ../frontend && npm ci && cp -n .env.example .env && npm run dev
 
 Frontend: <http://localhost:5173>, backend: <http://localhost:8000>, интерактивная
 схема API: <http://localhost:8000/docs>. Vite перенаправляет `/api` на backend и
-`/dgis-routing` на 2ГИС с ключом из `frontend/.env` (`DGIS_ROUTING_KEY`).
-Для проверки именно реальной интеграции установите `VITE_DEMO_MODE=false` в локальном
-`frontend/.env`: режим `auto` может показать демоданные, если `/api/ping` недоступен.
+`/dgis-routing` на backend. Ключи и остальные настройки приложения — в TOML.
+Для строгой проверки интеграции запускайте frontend с `VITE_DEMO_MODE=false npm run dev`.
 Если backend отвечает, но планов нет, интерфейс остаётся в API-режиме и показывает
 пустой округ. По умолчанию Compose занимает порт PostgreSQL `127.0.0.1:5432`;
 если он занят, настройте локальный override, не меняя общие файлы проекта.
@@ -58,6 +61,35 @@ Frontend: <http://localhost:5173>, backend: <http://localhost:8000>, интер�
 текущего рабочего дня по Москве; по умолчанию считает `balanced` + `lns`. CSV не
 поддерживается. Исторические книги без режима симуляции не подходят.
 Контрольное распределение из исходных материалов не заменяет книгу инженеров.
+
+## Команды разработчика
+
+Из корня репозитория:
+
+```bash
+make install             # зависимости backend (uv sync) и frontend (npm ci)
+make up                  # весь стек в Docker, http://localhost:8088
+make down
+make check               # backend: ruff + mypy; frontend: prettier + eslint + tsc
+make test                # backend unit + frontend vitest
+make test-integration    # backend: PostgreSQL в Docker
+make test-e2e            # backend: пользовательские цепочки в Docker
+make test-full           # backend: unit + integration + e2e
+make migrate MSG="..."   # новая alembic-миграция
+make upgrade             # применить миграции
+```
+
+Изменения схемы БД дополнительно проверяются `make test-integration`. Полный
+список целей — `make help`. Те же проверки запускает CI
+(`.github/workflows/ci.yml`).
+
+## Методичка агента и CI
+
+- [AGENTS.md](AGENTS.md) — точка входа: карта репозитория, команды, жёсткие правила.
+- `.claude/` — нормативная методичка (архитектура, кодстайл, тесты, git flow,
+  рефакторинг, система) и повторяемые процедуры в `.claude/skills/`.
+- [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) — продуктовая выжимка: сценарии,
+  правила предметной области и техническая карта.
 
 ## Ориентиры для разработчика
 
@@ -71,17 +103,10 @@ Frontend: <http://localhost:5173>, backend: <http://localhost:8000>, интер�
 - [Материалы заказчика и приоритет источников](docs/README.md) — ТЗ и уточнения.
 - [Backend README](backend/README.md) и [frontend README](frontend/README.md) — команды
   для разработки каждого приложения.
-=======
+
 `backend/src/api/` содержит маршруты и сценарии, `backend/src/core/` — БД,
 алгоритм и внешние интеграции; `frontend/src/pages/` — три экрана,
 `frontend/src/hooks/usePlanner.ts` — загрузку и адаптацию планов,
 `frontend/src/api/` — HTTP и типы. Действующий контракт — в `/docs` backend;
-[backend README](backend/README.md) и [frontend README](frontend/README.md)
-дают команды каждого приложения. Исходное ТЗ и решения — в
-[проектных материалах](docs/README.md), целевые user cases — в
-[`backend/docs/user-case/`](backend/docs/user-case/README.md). При расхождении
-старой спецификации с поведением проверяйте код и OpenAPI.
-
-Проверки: `cd backend && make check && make test`;
-`cd frontend && npm run typecheck && npm run build`. DB/E2E-наборы требуют Docker;
-запуск описан в [backend/tests/README.md](backend/tests/README.md).
+целевые user cases — в [`backend/docs/user-case/`](backend/docs/user-case/README.md).
+При расхождении старой спецификации с поведением проверяйте код и OpenAPI.

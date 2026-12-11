@@ -17,10 +17,14 @@ npm run dev
 
 Открыть <http://localhost:5173>. Vite проксирует `/api` на backend
 `127.0.0.1:8000`; он запускается отдельно по [`backend/README.md`](../backend/README.md).
-В локальном `.env` укажите браузерный `VITE_2GIS_KEY` для MapGL — он доступен в
-браузере, ограничьте его по домену в кабинете 2ГИС. Ключ линий маршрутов
-`DGIS_ROUTING_KEY` остаётся в dev-сервере (Vite проксирует `/dgis-routing` на 2ГИС
-и сам добавляет ключ). `.env` не коммитьте. Production-сборка — `Dockerfile` (nginx),
+Публичные ключи карты задайте в `backend/config.toml` как `map.api_keys = []`:
+пул загружается через `/api/map/config`; ограничьте ключи по домену в кабинете 2ГИС.
+При `invalidtilekey` или HTTP 401/403/429 загрузки тайлов карта переключается
+на следующий ключ без повторного перебора исчерпанного пула.
+Одиночный `map.api_key` остаётся резервом для совместимости.
+Пулы ключей маршрутов остаются в TOML на backend; Vite проксирует
+`/dgis-routing` на backend без ключей. В `frontend/.env` только upstream nginx.
+Production-сборка — `Dockerfile` (nginx),
 запуск всего проекта — корневой `docker compose up -d --build`.
 
 Для проверки **реального** API установите `VITE_DEMO_MODE=false`: режим `auto`
@@ -39,9 +43,16 @@ npm run dev
 ## Проверка и навигация
 
 ```bash
-npm run typecheck
-npm run build
+npm run check        # prettier --check + eslint + tsc + vitest
+npm run format       # Prettier, автоформат
+npm run lint         # ESLint
+npm run typecheck    # tsc -b
+npm run build        # production-сборка
 ```
+
+Тесты — Vitest + Testing Library (`src/**/*.test.{ts,tsx}`, настройка в
+`src/test/setup.ts`). Из корня репозитория те же проверки запускает
+`make check` и `make test`; их же дублирует CI.
 
 `src/api/` — HTTP и типы, `src/hooks/usePlanner.ts` — загрузка и адаптация данных,
 `src/pages/` — экраны, `src/components/MapPanel.tsx` — карта. Матрица требований и
