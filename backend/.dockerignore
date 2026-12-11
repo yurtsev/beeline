@@ -6,6 +6,7 @@ __pycache__/
 *.pyc
 .DS_Store
 .env
+config.toml
 .env.*
 !.env.example
 .pytest_cache/

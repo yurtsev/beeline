@@ -1,3 +1,9 @@
+[service]
+name = "beeline-business-route-planner"
+version = "0.1.0"
+port = 8000
+workers = 2
+
 [database]
 postgres_username = "app"
 postgres_password = "change-me"
@@ -26,10 +32,18 @@ max_export_size_bytes = 10000000
 [geocoding]
 base_url = "https://suggestions.dadata.ru"
 api_key = ""
+# Сначала перебираются ключи массива, одиночный api_key остаётся совместимым.
+api_keys = []
 timeout_seconds = 10.0
 max_concurrent_requests = 10
 max_qc_geo = 1
 suggestions_count = 5
+
+[map]
+# Публичные MapGL-ключи, ограниченные доменами стенда в кабинете 2ГИС.
+api_keys = []
+# Совместимость с одиночным ключом: он добавляется после массива.
+api_key = ""
 
 [routing]
 car_table_url = "https://router.project-osrm.org/table/v1/driving"
@@ -49,6 +63,9 @@ provider = "osrm"
 [dgis]
 base_url = "https://routing.api.2gis.com"
 api_key = ""
+api_keys = []
+# Отдельный пул для геометрии карты; пустой — использовать основной пул 2ГИС.
+routing_api_keys = []
 api_version = "2.0"
 timeout_seconds = 60.0
 max_matrix_sources = 10
@@ -84,6 +101,30 @@ emergency_phase_state_budget = 50000
 
 [logging]
 level = "INFO"
+# Запросы дольше этого порога пишутся в лог как slow
+slow_request_ms = 1000
+
+[tracing]
+# Экспорт трейсов по OTLP/HTTP (OpenTelemetry). По умолчанию выключен.
+enabled = false
+otlp_endpoint = "http://localhost:4318"
+service_name = ""
 
 [cors]
 origins = ["http://localhost:3000"]
+
+[auth]
+enabled = true
+# Только для локального HTTP поставить false; на публичном HTTPS оставить true.
+secure_cookie = true
+# Внешний HTTPS origin за reverse proxy, например https://planner.example.org.
+public_origin = ""
+session_hours = 24
+login_attempts = 10
+login_ip_attempts = 100
+login_window_seconds = 900
+
+[external_api]
+cache_hours = 720
+key_cooldown_seconds = 3600
+max_response_bytes = 10000000

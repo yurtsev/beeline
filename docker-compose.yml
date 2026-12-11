@@ -1,6 +1,7 @@
 # Whole project in one command, using the same env files as development:
 #   cp backend/.env.example backend/.env     # passwords, DaData / 2GIS keys
-#   cp frontend/.env.example frontend/.env   # 2GIS map and routing keys
+#   cp frontend/.env.example frontend/.env   # nginx upstream
+#   cp backend/config.toml.example backend/config.toml  # application settings
 #   docker compose up -d --build
 #   open http://localhost:8088
 #
@@ -24,10 +25,8 @@ services:
     restart: unless-stopped
     depends_on:
       - backend
-    # Runtime keys for nginx: the routing key never reaches the browser.
+    # nginx startup settings only; application/API settings live in config.toml.
     env_file: frontend/.env
-    environment:
-      BACKEND_URL: http://backend:8000
     ports:
       # The only port a user needs. FRONTEND_HOST=0.0.0.0 opens it to the network.
       - "${FRONTEND_HOST:-127.0.0.1}:${FRONTEND_PORT:-8088}:80"
