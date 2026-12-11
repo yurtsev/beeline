@@ -31,7 +31,7 @@ class _BookDayClock(datetime):
 class InitialOrchestrationTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         self.settings = (DistributionMode.MIN_ENGINEERS, PlanStrategy.LNS)
-        clock = patch("src.api.planning.service.datetime", _BookDayClock)
+        clock = patch("src.api.planning.service.BusinessClock", _BookDayClock)
         clock.start()
         self.addCleanup(clock.stop)
         self.plans = SimpleNamespace(
@@ -129,7 +129,7 @@ class InitialOrchestrationTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_book_of_other_day_is_rejected_before_external_calls(self) -> None:
         self.service._persist_region = AsyncMock()
-        with patch("src.api.planning.service.datetime") as clock:
+        with patch("src.api.planning.service.BusinessClock") as clock:
             clock.now.return_value = datetime(2026, 9, 27, 11)
             result = await self.service._run_region(
                 Region.VOSTOK, self.request_book, self.engineer_book, *self.settings
@@ -171,7 +171,7 @@ class InitialOrchestrationTest(unittest.IsolatedAsyncioTestCase):
             engineers_used_count=1,
             total_mileage_km=Decimal("2.50"),
         )
-        with patch("src.api.planning.service.datetime") as clock:
+        with patch("src.api.planning.service.BusinessClock") as clock:
 
             def now(tz):
                 events.append("now")

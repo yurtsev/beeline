@@ -5,7 +5,7 @@ import uuid
 
 import httpx
 from fastapi import FastAPI
-from src.api.exc.base import register_all
+from src.api.exc.handler import register_all
 from src.api.exc.planning import ManualRouteInvalid
 
 

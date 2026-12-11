@@ -7,7 +7,7 @@ import httpx
 from dishka import Provider, Scope, make_async_container, provide
 from dishka.integrations.fastapi import setup_dishka
 from fastapi import FastAPI
-from src.api.exc.base import register_all
+from src.api.exc.handler import register_all
 from src.api.planning.dto import InitialPlanningResult, PlanningUploadFile
 from src.api.planning.router import router
 from src.api.planning.service import PlanningService

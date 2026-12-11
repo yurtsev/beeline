@@ -1,6 +1,158 @@
 schema_version = 1
 
 [[scenario]]
+id = "SANDBOX-GEOMETRY-001"
+node = "tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_geometry_warmup_matches_map_payload_for_every_transport"
+title = "Прогрев геометрии совпадает с запросами карты для четырёх типов транспорта"
+layer = "unit"
+domain = "integrations"
+status = "active"
+
+[[scenario]]
+id = "API-BUDGET-001"
+node = "tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_preparation_budget_counts_physical_calls_across_clients"
+title = "Бюджет подготовки ограничивает реальные вызовы всех клиентов, но не чтение кэша"
+layer = "unit"
+domain = "integrations"
+status = "active"
+
+[[scenario]]
+id = "MAP-CONFIG-HTTP-002"
+node = "tests/unit/integrations/test_map_config_http.py::MapConfigHttpTest::test_pool_is_ordered_deduplicated_and_keeps_legacy_fallback"
+title = "Пул MapGL сохраняет порядок, удаляет пустые ключи и дубликаты, добавляет одиночный ключ"
+layer = "unit"
+domain = "integrations"
+status = "active"
+
+[[scenario]]
+id = "MAP-CONFIG-HTTP-003"
+node = "tests/unit/integrations/test_map_config_http.py::MapConfigHttpTest::test_empty_configuration_returns_empty_pool"
+title = "Незаполненная конфигурация MapGL возвращает пустой пул"
+layer = "unit"
+domain = "integrations"
+status = "active"
+
+[[scenario]]
+id = "MAP-CONFIG-HTTP-001"
+node = "tests/unit/integrations/test_map_config_http.py::MapConfigHttpTest::test_returns_only_public_mapgl_key"
+title = "Настройки карты отдают только публичный MapGL-ключ без серверных пулов"
+layer = "unit"
+domain = "integrations"
+status = "active"
+
+[[scenario]]
+id = "API-POOL-005"
+node = "tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_pool_recognizes_quota_in_successful_http_envelope"
+title = "Пул распознаёт исчерпание квоты в meta.code при HTTP 200"
+layer = "unit"
+domain = "integrations"
+status = "active"
+
+[[scenario]]
+id = "SANDBOX-SCENARIOS-INT-001"
+node = "tests/integration/database/test_demo_workspaces.py::DemoWorkspaceIntegrationTest::test_all_three_scenarios_compute_and_approve_in_a_frozen_day"
+title = "Три встроенных сценария рассчитываются настоящим алгоритмом и утверждаются в фиксированном дне"
+layer = "integration"
+domain = "database"
+status = "active"
+
+[[scenario]]
+id = "ACCESS-ISOLATION-INT-001"
+node = "tests/integration/database/test_demo_workspaces.py::DemoWorkspaceIntegrationTest::test_workspace_filters_uuid_reads_and_bulk_updates"
+title = "Чужие UUID скрыты, массовые изменения ограничены песочницей"
+layer = "integration"
+domain = "database"
+status = "active"
+
+[[scenario]]
+id = "SANDBOX-CLONE-INT-001"
+node = "tests/integration/database/test_demo_workspaces.py::DemoWorkspaceIntegrationTest::test_example_clone_and_reset_are_isolated_and_use_no_external_io"
+title = "Копирование и сброс примера изолированы и не вызывают внешние системы"
+layer = "integration"
+domain = "database"
+status = "active"
+
+[[scenario]]
+id = "ACCESS-SESSION-INT-001"
+node = "tests/integration/database/test_demo_workspaces.py::DemoWorkspaceIntegrationTest::test_login_csrf_logout_expiry_and_foreign_origin"
+title = "Вход, CSRF, выход, истечение сессии и чужой Origin проверяются через HTTP"
+layer = "integration"
+domain = "database"
+status = "active"
+
+[[scenario]]
+id = "API-POOL-INT-001"
+node = "tests/integration/database/test_demo_workspaces.py::DemoWorkspaceIntegrationTest::test_cache_and_key_cooldown_are_shared_between_client_instances"
+title = "Кэш и пауза ключа сохраняются между экземплярами HTTP-клиента"
+layer = "integration"
+domain = "database"
+status = "active"
+
+[[scenario]]
+id = "ACCESS-PASSWORD-001"
+node = "tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_password_hash_is_salted_and_verified"
+title = "Пароль хранится с солью и проверяется без раскрытия"
+layer = "unit"
+domain = "integrations"
+status = "active"
+
+[[scenario]]
+id = "ACCESS-CLOCK-001"
+node = "tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_simulation_clock_is_scoped_and_uses_moscow"
+title = "Время симуляции изолировано контекстом и учитывает Москву"
+layer = "unit"
+domain = "integrations"
+status = "active"
+
+[[scenario]]
+id = "SANDBOX-FILES-001"
+node = "tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_three_example_pairs_follow_the_import_contract"
+title = "Три пары примеров проходят настоящий парсер XLSX"
+layer = "unit"
+domain = "integrations"
+status = "active"
+
+[[scenario]]
+id = "API-POOL-001"
+node = "tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_pool_switches_key_on_quota_and_does_not_repeat_exhausted"
+title = "Пул переключает ключ после 429 и исключает дубликаты"
+layer = "unit"
+domain = "integrations"
+status = "active"
+
+[[scenario]]
+id = "API-POOL-002"
+node = "tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_all_exhausted_keys_return_bounded_failure"
+title = "Исчерпание всего пула завершается ограниченным числом запросов"
+layer = "unit"
+domain = "integrations"
+status = "active"
+
+[[scenario]]
+id = "API-POOL-003"
+node = "tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_invalid_request_does_not_burn_other_keys"
+title = "Ошибка запроса не расходует остальные ключи"
+layer = "unit"
+domain = "integrations"
+status = "active"
+
+[[scenario]]
+id = "API-CACHE-001"
+node = "tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_cache_identity_does_not_depend_on_json_key_order"
+title = "Ключ кэша стабилен к порядку полей JSON"
+layer = "unit"
+domain = "integrations"
+status = "active"
+
+[[scenario]]
+id = "API-POOL-004"
+node = "tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_retry_after_is_bounded"
+title = "Пауза Retry-After ограничена и обрабатывает неверное значение"
+layer = "unit"
+domain = "integrations"
+status = "active"
+
+[[scenario]]
 id = "PLANNING-MANUAL-E2E-001"
 node = "tests/e2e/planning/test_manual_e2e.py::ManualPlanningEndToEndTest::test_manual_initial_and_algorithm_candidate_edit"
 title = "Manual initial and correction of algorithm candidate preserve lifecycle"
@@ -1110,4 +1262,68 @@ node = "tests/unit/reports/test_t08_pdf_render.py::PdfFormattingTest::test_timel
 title = "Timeline axis covers shifts and late stops"
 layer = "unit"
 domain = "reports"
+status = "active"
+
+[[scenario]]
+id = "ARCH-IMPORTS-001"
+node = "tests/unit/architecture/test_architecture.py::test_core_does_not_import_api"
+title = "core не импортирует api, кроме DI-провайдеров"
+layer = "unit"
+domain = "architecture"
+status = "active"
+
+[[scenario]]
+id = "ARCH-IMPORTS-002"
+node = "tests/unit/architecture/test_architecture.py::test_api_domains_do_not_import_each_other"
+title = "API-домены не импортируют друг друга"
+layer = "unit"
+domain = "architecture"
+status = "active"
+
+[[scenario]]
+id = "ARCH-IMPORTS-003"
+node = "tests/unit/architecture/test_architecture.py::test_routers_do_not_touch_database_layers"
+title = "Роутеры не трогают модели, репозитории и UoW"
+layer = "unit"
+domain = "architecture"
+status = "active"
+
+[[scenario]]
+id = "ARCH-IMPORTS-004"
+node = "tests/unit/architecture/test_architecture.py::test_source_uses_absolute_imports_only"
+title = "В src только абсолютные импорты"
+layer = "unit"
+domain = "architecture"
+status = "active"
+
+[[scenario]]
+id = "ARCH-IMPORTS-005"
+node = "tests/unit/architecture/test_architecture.py::test_services_do_not_import_http_framework"
+title = "Сервисы доменов не импортируют FastAPI и Starlette"
+layer = "unit"
+domain = "architecture"
+status = "active"
+
+[[scenario]]
+id = "ERRORS-REPORT-001"
+node = "tests/unit/errors/test_error_report.py::test_app_error_keeps_code_and_safe_context"
+title = "AppError сохраняет код, слой и безопасный контекст"
+layer = "unit"
+domain = "errors"
+status = "active"
+
+[[scenario]]
+id = "ERRORS-REPORT-002"
+node = "tests/unit/errors/test_error_report.py::test_unknown_exception_is_reported_as_internal"
+title = "Неизвестное исключение не раскрывает сообщение в отчёте"
+layer = "unit"
+domain = "errors"
+status = "active"
+
+[[scenario]]
+id = "ERRORS-REPORT-003"
+node = "tests/unit/errors/test_error_report.py::test_core_error_is_marked_untranslated_and_keeps_cause_chain"
+title = "CoreError помечается untranslated и сохраняет цепочку причин"
+layer = "unit"
+domain = "errors"
 status = "active"
