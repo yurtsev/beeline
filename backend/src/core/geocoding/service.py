@@ -30,7 +30,7 @@ class GeocodingService:
             GeocodingUnavailableError: если не задан ключ или DaData недоступна.
         """
 
-        if not cfg.geocoding.api_key:
+        if not (cfg.geocoding.api_key or cfg.geocoding.api_keys):
             raise GeocodingUnavailableError("Не задан geocoding.api_key")
         normalized_address = " ".join(address.split())
         cached = self._cache.get(normalized_address)
@@ -48,9 +48,8 @@ class GeocodingService:
     async def _suggest(self, query: str) -> Coordinates | None:
         async with self._requests:
             try:
-                response = await self._client.get().post(
-                    "/suggestions/api/4_1/rs/suggest/address",
-                    json={"query": query, "count": cfg.geocoding.suggestions_count},
+                response = await self._client.suggest(
+                    {"query": query, "count": cfg.geocoding.suggestions_count},
                 )
                 response.raise_for_status()
                 payload = response.json()

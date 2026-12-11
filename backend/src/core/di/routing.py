@@ -4,6 +4,8 @@ import httpx
 from dishka import Provider, Scope, provide
 
 from src.config import cfg
+from src.core.db.db import Session
+from src.core.external_api import ExternalApiStore
 from src.core.routing import RoutingClient, RoutingService
 
 
@@ -22,7 +24,7 @@ class RoutingProvider(Provider):
             headers={"User-Agent": cfg.routing.user_agent},
             timeout=cfg.routing.timeout_seconds,
         ) as session:
-            yield RoutingClient(session)
+            yield RoutingClient(session, ExternalApiStore(Session))
 
     @provide(scope=Scope.APP)
     def get_routing_service(self, client: RoutingClient) -> RoutingService:

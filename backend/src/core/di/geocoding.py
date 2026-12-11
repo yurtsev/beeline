@@ -4,6 +4,8 @@ import httpx
 from dishka import Provider, Scope, provide
 
 from src.config import cfg
+from src.core.db.db import Session
+from src.core.external_api import ExternalApiStore
 from src.core.geocoding import GeocodingClient, GeocodingService
 
 
@@ -22,7 +24,7 @@ class GeocodingProvider(Provider):
 
     @provide(scope=Scope.APP)
     def get_geocoding_client(self, session: httpx.AsyncClient) -> GeocodingClient:
-        return GeocodingClient(session)
+        return GeocodingClient(session, ExternalApiStore(Session))
 
     @provide(scope=Scope.APP)
     def get_geocoding_service(self, client: GeocodingClient) -> GeocodingService:
