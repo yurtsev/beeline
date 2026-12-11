@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from html import escape
 from io import BytesIO
-from typing import Any
+from typing import Any, assert_never
 from zoneinfo import ZoneInfo
 
 from reportlab.lib.colors import Color
@@ -870,3 +870,7 @@ class DailyPdfRenderer:
                 return "Нет маршрута до адреса"
             case UnassignedReason.NO_AVAILABLE_ENGINEER:
                 return "Нет доступного инженера"
+            case UnassignedReason.MANUAL_DECISION:
+                return "Снято диспетчером вручную"
+            case _:
+                assert_never(reason)
