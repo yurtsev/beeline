@@ -29,6 +29,7 @@ from src.core.s3 import (
     S3ExportDelivery,
     S3UnavailableError,
 )
+from src.core.workspace import BusinessClock
 
 
 class DailyReportService:
@@ -40,7 +41,7 @@ class DailyReportService:
     async def build_snapshot(
         self, planning_date: date, *, generated_at: datetime | None = None
     ) -> DailyReportSnapshot:
-        generated_at = generated_at or datetime.now(ZoneInfo("Europe/Moscow"))
+        generated_at = generated_at or BusinessClock.now(ZoneInfo("Europe/Moscow"))
         if generated_at.tzinfo is None:
             raise ValueError("Время формирования отчёта должно содержать timezone")
         generated_at = generated_at.astimezone(ZoneInfo("Europe/Moscow"))

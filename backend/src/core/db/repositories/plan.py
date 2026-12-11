@@ -7,6 +7,7 @@ from src.core.db.dto import PlanCreateDTO
 from src.core.db.enums import ApprovalStatus, PlanKind, Region
 from src.core.db.models import Plan
 from src.core.db.repositories.base import BaseRepository
+from src.core.workspace import WorkspaceScope
 
 
 class PlanRepository(BaseRepository[Plan]):
@@ -14,9 +15,11 @@ class PlanRepository(BaseRepository[Plan]):
 
     async def lock_region_day(self, region: Region, planning_date: date) -> None:
         """Сериализует решения по всем кандидатам одного округа и дня."""
+        context = WorkspaceScope.current()
+        lock_region = f"{context.workspace_id}:{region.value}" if context else region.value
         await self._session.execute(
             text("SELECT pg_advisory_xact_lock(hashtext(:region), :planning_day)"),
-            {"region": region.value, "planning_day": planning_date.toordinal()},
+            {"region": lock_region, "planning_day": planning_date.toordinal()},
         )
 
     async def get_current(self, region: Region, planning_date: date) -> Plan | None:

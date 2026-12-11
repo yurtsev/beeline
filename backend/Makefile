@@ -2,7 +2,7 @@
         up down build logs ps \
         upgrade downgrade migrate \
         format lint lint-fix typecheck check \
-        run test test-integration test-e2e test-full test-matrix test-matrix-update
+        run test test-integration test-e2e test-full test-all test-matrix test-matrix-update
 
 SRC := src
 PY_PATHS := src tests
@@ -34,6 +34,7 @@ help:
 	@echo "    test-integration          миграции и PostgreSQL в Docker"
 	@echo "    test-e2e                  E2E с одноразовым PostgreSQL в Docker"
 	@echo "    test-full                 unit + integration + E2E"
+	@echo "    test-all                  alias для test-full"
 	@echo "    test-matrix               проверить каталог сценариев"
 	@echo ""
 
@@ -102,6 +103,8 @@ test-e2e:
 
 test-full:
 	uv run pytest tests --suite=full --cov=src --cov-branch --cov-report=term:skip-covered
+
+test-all: test-full
 
 test-matrix:
 	uv run python -m tests.support.matrix --check

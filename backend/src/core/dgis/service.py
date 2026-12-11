@@ -56,7 +56,7 @@ class DgisMatrixService:
     ) -> DgisMatrix:
         if not points:
             raise ValueError("Матрица требует хотя бы одну точку")
-        if not cfg.dgis.api_key:
+        if not (cfg.dgis.api_key or cfg.dgis.api_keys):
             raise DgisUnavailableError("Не задан dgis.api_key")
 
         index_by_id = {point.id: index for index, point in enumerate(points)}
@@ -181,20 +181,14 @@ class DgisMatrixService:
 
         delay = cfg.dgis.rate_limit_backoff_seconds
         for _ in range(cfg.dgis.rate_limit_retries):
-            response = await self._client.get().post(
-                "/get_dist_matrix",
-                params={"key": cfg.dgis.api_key, "version": cfg.dgis.api_version},
-                json=payload,
-            )
-            if response.status_code != httpx.codes.TOO_MANY_REQUESTS:
+            response = await self._client.matrix(payload)
+            if response.status_code != httpx.codes.TOO_MANY_REQUESTS or response.extensions.get(
+                "key_pool_exhausted"
+            ):
                 return response
             await asyncio.sleep(delay)
             delay *= 2
-        return await self._client.get().post(
-            "/get_dist_matrix",
-            params={"key": cfg.dgis.api_key, "version": cfg.dgis.api_version},
-            json=payload,
-        )
+        return await self._client.matrix(payload)
 
     def _merge_block(
         self,

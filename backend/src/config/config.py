@@ -19,8 +19,21 @@ SETTINGS_SOURCES: tuple[tuple[Path, type[PydanticBaseSettingsSource]], ...] = (
 )
 
 
+class ServiceConfig(BaseModel):
+    name: str = "beeline-business-route-planner"
+    version: str = "0.1.0"
+    port: int = 8000
+    workers: int = Field(default=2, ge=1)
+
+
 class CorsConfig(BaseModel):
     origins: list[str] = Field(default_factory=list)
+
+
+class TracingConfig(BaseModel):
+    enabled: bool = False
+    otlp_endpoint: str = "http://localhost:4318"
+    service_name: str = ""
 
 
 class DatabaseConfig(BaseModel):
@@ -75,6 +88,7 @@ class S3Config(BaseModel):
 class GeocodingConfig(BaseModel):
     base_url: str = "https://suggestions.dadata.ru"
     api_key: str = ""
+    api_keys: list[str] = Field(default_factory=list)
     timeout_seconds: float = 10.0
     max_concurrent_requests: int = Field(default=10, gt=0)
     max_qc_geo: int = Field(default=1, ge=0, le=5)
@@ -105,6 +119,8 @@ class TravelMatrixConfig(BaseModel):
 class DgisConfig(BaseModel):
     base_url: str = "https://routing.api.2gis.com"
     api_key: str = ""
+    api_keys: list[str] = Field(default_factory=list)
+    routing_api_keys: list[str] = Field(default_factory=list)
     api_version: str = "2.0"
     timeout_seconds: float = 60.0
     max_matrix_sources: int = 10
@@ -152,6 +168,35 @@ class AlgorithmConfig(BaseModel):
 
 class LoggingConfig(BaseModel):
     level: str = "INFO"
+    slow_request_ms: int = Field(default=1000, gt=0)
+
+
+class AuthConfig(BaseModel):
+    enabled: bool = True
+    secure_cookie: bool = True
+    public_origin: str = ""
+    session_hours: int = Field(default=24, ge=1, le=168)
+    login_attempts: int = Field(default=10, ge=1, le=100)
+    login_ip_attempts: int = Field(default=100, ge=1, le=1000)
+    login_window_seconds: int = Field(default=900, ge=60)
+
+
+class ExternalApiConfig(BaseModel):
+    cache_hours: int = Field(default=720, ge=1)
+    key_cooldown_seconds: int = Field(default=3600, ge=1)
+    max_response_bytes: int = Field(default=10_000_000, ge=1024)
+
+
+class MapConfig(BaseModel):
+    """Публичный браузерный ключ MapGL; не ключ серверной маршрутизации."""
+
+    api_key: str = ""
+    api_keys: list[str] = Field(default_factory=list)
+
+    def available_keys(self) -> list[str]:
+        return list(
+            dict.fromkeys(key.strip() for key in [*self.api_keys, self.api_key] if key.strip())
+        )
 
 
 class Config(BaseSettings):
@@ -159,11 +204,12 @@ class Config(BaseSettings):
         extra="ignore",
         toml_file=TOML_SETTINGS_PATH,
         env_nested_delimiter="__",
-        # Compose passes optional secrets as `${VAR:-}`; an empty value must not
-        # override a key set in config.toml.
+        # Compose supplies infrastructure addresses/credentials. Tests may
+        # override settings without reading the local developer configuration.
         env_ignore_empty=True,
     )
 
+    service: ServiceConfig = Field(default_factory=ServiceConfig)
     database: DatabaseConfig = Field(default_factory=DatabaseConfig)
     s3: S3Config = Field(default_factory=S3Config)
     geocoding: GeocodingConfig = Field(default_factory=GeocodingConfig)
@@ -173,7 +219,25 @@ class Config(BaseSettings):
     planning: PlanningConfig = Field(default_factory=PlanningConfig)
     algorithm: AlgorithmConfig = Field(default_factory=AlgorithmConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
+    tracing: TracingConfig = Field(default_factory=TracingConfig)
     cors: CorsConfig = Field(default_factory=CorsConfig)
+    auth: AuthConfig = Field(default_factory=AuthConfig)
+    external_api: ExternalApiConfig = Field(default_factory=ExternalApiConfig)
+    map: MapConfig = Field(default_factory=MapConfig)
+
+    def missing_required(self) -> list[str]:
+        """Пустые обязательные настройки в формате `section.field`."""
+
+        required = {
+            "database.postgres_username": self.database.postgres_username,
+            "database.postgres_password": self.database.postgres_password,
+            "database.postgres_db": self.database.postgres_db,
+            "database.postgres_host": self.database.postgres_host,
+            "s3.endpoint_url": self.s3.endpoint_url,
+            "s3.access_key": self.s3.access_key,
+            "s3.secret_key": self.s3.secret_key,
+        }
+        return [name for name, value in required.items() if not value]
 
     @classmethod
     def settings_customise_sources(

@@ -4,6 +4,25 @@
 
 | ID | Слой | Домен | Сценарий | Тест |
 |---|---|---|---|---|
+| `SANDBOX-GEOMETRY-001` | unit | integrations | Прогрев геометрии совпадает с запросами карты для четырёх типов транспорта | `tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_geometry_warmup_matches_map_payload_for_every_transport` |
+| `API-BUDGET-001` | unit | integrations | Бюджет подготовки ограничивает реальные вызовы всех клиентов, но не чтение кэша | `tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_preparation_budget_counts_physical_calls_across_clients` |
+| `MAP-CONFIG-HTTP-002` | unit | integrations | Пул MapGL сохраняет порядок, удаляет пустые ключи и дубликаты, добавляет одиночный ключ | `tests/unit/integrations/test_map_config_http.py::MapConfigHttpTest::test_pool_is_ordered_deduplicated_and_keeps_legacy_fallback` |
+| `MAP-CONFIG-HTTP-003` | unit | integrations | Незаполненная конфигурация MapGL возвращает пустой пул | `tests/unit/integrations/test_map_config_http.py::MapConfigHttpTest::test_empty_configuration_returns_empty_pool` |
+| `MAP-CONFIG-HTTP-001` | unit | integrations | Настройки карты отдают только публичный MapGL-ключ без серверных пулов | `tests/unit/integrations/test_map_config_http.py::MapConfigHttpTest::test_returns_only_public_mapgl_key` |
+| `API-POOL-005` | unit | integrations | Пул распознаёт исчерпание квоты в meta.code при HTTP 200 | `tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_pool_recognizes_quota_in_successful_http_envelope` |
+| `SANDBOX-SCENARIOS-INT-001` | integration | database | Три встроенных сценария рассчитываются настоящим алгоритмом и утверждаются в фиксированном дне | `tests/integration/database/test_demo_workspaces.py::DemoWorkspaceIntegrationTest::test_all_three_scenarios_compute_and_approve_in_a_frozen_day` |
+| `ACCESS-ISOLATION-INT-001` | integration | database | Чужие UUID скрыты, массовые изменения ограничены песочницей | `tests/integration/database/test_demo_workspaces.py::DemoWorkspaceIntegrationTest::test_workspace_filters_uuid_reads_and_bulk_updates` |
+| `SANDBOX-CLONE-INT-001` | integration | database | Копирование и сброс примера изолированы и не вызывают внешние системы | `tests/integration/database/test_demo_workspaces.py::DemoWorkspaceIntegrationTest::test_example_clone_and_reset_are_isolated_and_use_no_external_io` |
+| `ACCESS-SESSION-INT-001` | integration | database | Вход, CSRF, выход, истечение сессии и чужой Origin проверяются через HTTP | `tests/integration/database/test_demo_workspaces.py::DemoWorkspaceIntegrationTest::test_login_csrf_logout_expiry_and_foreign_origin` |
+| `API-POOL-INT-001` | integration | database | Кэш и пауза ключа сохраняются между экземплярами HTTP-клиента | `tests/integration/database/test_demo_workspaces.py::DemoWorkspaceIntegrationTest::test_cache_and_key_cooldown_are_shared_between_client_instances` |
+| `ACCESS-PASSWORD-001` | unit | integrations | Пароль хранится с солью и проверяется без раскрытия | `tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_password_hash_is_salted_and_verified` |
+| `ACCESS-CLOCK-001` | unit | integrations | Время симуляции изолировано контекстом и учитывает Москву | `tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_simulation_clock_is_scoped_and_uses_moscow` |
+| `SANDBOX-FILES-001` | unit | integrations | Три пары примеров проходят настоящий парсер XLSX | `tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_three_example_pairs_follow_the_import_contract` |
+| `API-POOL-001` | unit | integrations | Пул переключает ключ после 429 и исключает дубликаты | `tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_pool_switches_key_on_quota_and_does_not_repeat_exhausted` |
+| `API-POOL-002` | unit | integrations | Исчерпание всего пула завершается ограниченным числом запросов | `tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_all_exhausted_keys_return_bounded_failure` |
+| `API-POOL-003` | unit | integrations | Ошибка запроса не расходует остальные ключи | `tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_invalid_request_does_not_burn_other_keys` |
+| `API-CACHE-001` | unit | integrations | Ключ кэша стабилен к порядку полей JSON | `tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_cache_identity_does_not_depend_on_json_key_order` |
+| `API-POOL-004` | unit | integrations | Пауза Retry-After ограничена и обрабатывает неверное значение | `tests/unit/integrations/test_demo_access.py::DemoAccessTest::test_retry_after_is_bounded` |
 | `PLANNING-MANUAL-E2E-001` | e2e | planning | Manual initial and correction of algorithm candidate preserve lifecycle | `tests/e2e/planning/test_manual_e2e.py::ManualPlanningEndToEndTest::test_manual_initial_and_algorithm_candidate_edit` |
 | `ALGORITHM-MANUAL-001` | unit | algorithm | Manual request order is materialized with audited mileage | `tests/unit/algorithm/test_manual_plan.py::ManualPlanTest::test_order_is_materialized_and_audited` |
 | `ALGORITHM-MANUAL-002` | unit | algorithm | Manual routes reject duplicate requests | `tests/unit/algorithm/test_manual_plan.py::ManualPlanTest::test_duplicate_request_is_rejected` |
@@ -143,3 +162,11 @@
 | `REPORTS-T08-PDF-RENDER-005` | unit | reports | Numbers use russian separators and minus sign | `tests/unit/reports/test_t08_pdf_render.py::PdfFormattingTest::test_numbers_use_russian_separators_and_minus_sign` |
 | `REPORTS-T08-PDF-RENDER-006` | unit | reports | Durations and plural forms | `tests/unit/reports/test_t08_pdf_render.py::PdfFormattingTest::test_durations_and_plural_forms` |
 | `REPORTS-T08-PDF-RENDER-007` | unit | reports | Timeline axis covers shifts and late stops | `tests/unit/reports/test_t08_pdf_render.py::PdfFormattingTest::test_timeline_axis_covers_shifts_and_late_stops` |
+| `ARCH-IMPORTS-001` | unit | architecture | core не импортирует api, кроме DI-провайдеров | `tests/unit/architecture/test_architecture.py::test_core_does_not_import_api` |
+| `ARCH-IMPORTS-002` | unit | architecture | API-домены не импортируют друг друга | `tests/unit/architecture/test_architecture.py::test_api_domains_do_not_import_each_other` |
+| `ARCH-IMPORTS-003` | unit | architecture | Роутеры не трогают модели, репозитории и UoW | `tests/unit/architecture/test_architecture.py::test_routers_do_not_touch_database_layers` |
+| `ARCH-IMPORTS-004` | unit | architecture | В src только абсолютные импорты | `tests/unit/architecture/test_architecture.py::test_source_uses_absolute_imports_only` |
+| `ARCH-IMPORTS-005` | unit | architecture | Сервисы доменов не импортируют FastAPI и Starlette | `tests/unit/architecture/test_architecture.py::test_services_do_not_import_http_framework` |
+| `ERRORS-REPORT-001` | unit | errors | AppError сохраняет код, слой и безопасный контекст | `tests/unit/errors/test_error_report.py::test_app_error_keeps_code_and_safe_context` |
+| `ERRORS-REPORT-002` | unit | errors | Неизвестное исключение не раскрывает сообщение в отчёте | `tests/unit/errors/test_error_report.py::test_unknown_exception_is_reported_as_internal` |
+| `ERRORS-REPORT-003` | unit | errors | CoreError помечается untranslated и сохраняет цепочку причин | `tests/unit/errors/test_error_report.py::test_core_error_is_marked_untranslated_and_keeps_cause_chain` |

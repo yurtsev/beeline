@@ -71,6 +71,7 @@ XLSX должны относиться к текущему дню Москвы. 
 
 | Метод и путь | Вход | Результат |
 |---|---|---|
+| `GET /api/map/config` | Авторизованная сессия | `{api_key:string, api_keys:string[]}` — публичный пул MapGL из TOML и первый ключ для совместимости; серверные ключи не возвращаются |
 | `POST /api/planning/initial` | `multipart/form-data`: повторяющееся `files` (XLSX); `mode` = `min_engineers` или `balanced` (по умолчанию первое); `strategy` = `lns`, `layered_graph` или `greedy` (по умолчанию `lns`) | `{status, regions:[{region,status,plan_summary,error}]}`; summary: `id`, `planning_date`, `approval_deadline`, mode/strategy, счётчики назначений и пробег |
 | `POST /api/planning/replan` | JSON `{regions:[...], mode?, strategy?}`; список непустой, без повторов, опции наследуются от действующего плана | Та же структура по регионам; summary также содержит `based_on_plan_id` |
 | `POST /api/planning/events` | JSON события, см. ниже | HTTP 201, `{event_id,event_type,request_id,engineer_id,occurred_at,plan}`; `plan` — summary нового event-replan-кандидата |
@@ -154,4 +155,4 @@ curl -F 'files=@requests.xlsx' -F 'files=@engineers.xlsx' \
 `src/core/algorithm/`; DaData/маршрутизация/S3 — `src/core/`; провайдеры DI —
 `src/core/di/`; конфиг — `src/config/`; миграции — `alembic/`.
 Подробная карта слоёв — [архитектура проекта](ARCHITECTURE.md), правила изменения
-backend — [`agents-docs`](../backend/agents-docs/ARCHITECTURE.md).
+backend — [архитектура агентской методички](../.claude/docs/ARCHITECTURE.md).

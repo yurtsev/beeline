@@ -22,6 +22,12 @@ active_requests = Gauge(
     ["method"],
 )
 
+app_errors_total = Counter(
+    "app_errors_total",
+    "Application errors by layer, code and status",
+    ["layer", "code", "status", "untranslated"],
+)
+
 
 class PrometheusMiddleware:
     def __init__(self, app: ASGIApp) -> None:

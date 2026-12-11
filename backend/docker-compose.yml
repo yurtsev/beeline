@@ -24,6 +24,8 @@ services:
     image: project_backend:latest
     container_name: migrate
     restart: "no"
+    volumes:
+      - ./config.toml:/app/config.toml:ro
     entrypoint: ["python", "-m", "alembic", "upgrade", "head"]
     depends_on:
       postgres:
@@ -36,7 +38,10 @@ services:
       DATABASE__POSTGRES_PORT: 5432
 
   minio:
-    image: quay.io/minio/minio:latest
+    build:
+      context: ./deploy/minio
+      target: server
+    image: project_minio:local
     container_name: minio
     restart: unless-stopped
     command: server /data --console-address ":9001"
@@ -49,13 +54,16 @@ services:
       - "127.0.0.1:9000:9000"
       - "127.0.0.1:9001:9001"
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:9000/minio/health/live"]
       interval: 5s
       timeout: 3s
       retries: 5
 
   minio-init:
-    image: quay.io/minio/mc:latest
+    build:
+      context: ./deploy/minio
+      target: client
+    image: project_minio_client:local
     container_name: minio-init
     restart: "no"
     depends_on:
@@ -65,9 +73,9 @@ services:
       /bin/sh -c "
       mc alias set local http://minio:9000 $${MINIO_ROOT_USER} $${MINIO_ROOT_PASSWORD} &&
       mc mb -p local/$${S3_BUCKET_ANSWERS} local/$${S3_BUCKET_UPLOADS} local/$${S3_BUCKET_PLANS} local/$${S3_BUCKET_EXPORTS} &&
-      mc anonymous set public local/$${S3_BUCKET_ANSWERS} &&
-      mc anonymous set public local/$${S3_BUCKET_UPLOADS} &&
-      mc anonymous set public local/$${S3_BUCKET_PLANS} &&
+      mc anonymous set private local/$${S3_BUCKET_ANSWERS} &&
+      mc anonymous set private local/$${S3_BUCKET_UPLOADS} &&
+      mc anonymous set private local/$${S3_BUCKET_PLANS} &&
       mc anonymous set private local/$${S3_BUCKET_EXPORTS}
       "
     environment:
@@ -82,6 +90,8 @@ services:
     build: .
     image: project_backend:latest
     restart: "no"
+    volumes:
+      - ./config.toml:/app/config.toml:ro
     entrypoint: ["python", "-m", "src.core.s3.lifecycle"]
     depends_on:
       minio-init:
@@ -91,14 +101,14 @@ services:
       S3__ACCESS_KEY: ${MINIO_ROOT_USER}
       S3__SECRET_KEY: ${MINIO_ROOT_PASSWORD}
       S3__BUCKET_EXPORTS: ${S3_BUCKET_EXPORTS:-exports}
-      S3__EXPORT_PREFIX: ${S3_EXPORT_PREFIX:-exports}
-      S3__EXPORT_RETENTION_HOURS: ${S3_EXPORT_RETENTION_HOURS:-24}
 
   backend:
     build: .
     image: project_backend:latest
     container_name: backend
     restart: unless-stopped
+    volumes:
+      - ./config.toml:/app/config.toml:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -117,13 +127,6 @@ services:
       S3__BUCKET_UPLOADS: ${S3_BUCKET_UPLOADS}
       S3__BUCKET_PLANS: ${S3_BUCKET_PLANS}
       S3__BUCKET_EXPORTS: ${S3_BUCKET_EXPORTS:-exports}
-      S3__EXPORT_PREFIX: ${S3_EXPORT_PREFIX:-exports}
-      S3__EXPORT_RETENTION_HOURS: ${S3_EXPORT_RETENTION_HOURS:-24}
-      S3__PUBLIC_ENDPOINT_URL: ${S3_PUBLIC_ENDPOINT_URL:-http://127.0.0.1:9000}
-      # External services; empty values fall back to config.toml / defaults.
-      GEOCODING__API_KEY: ${DADATA_API_KEY:-}
-      DGIS__API_KEY: ${DGIS_API_KEY:-}
-      TRAVEL_MATRIX__PROVIDER: ${TRAVEL_MATRIX_PROVIDER:-}
     ports:
       - "127.0.0.1:8000:8000"
 

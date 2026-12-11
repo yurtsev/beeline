@@ -1,4 +1,5 @@
 import type { Transport } from "./types";
+import { csrfHeaders } from "./client";
 
 // Road geometry for the map is built on request of the browser: the plan API
 // stores only stop coordinates. Calls go through our own `/dgis-routing` proxy
@@ -9,7 +10,17 @@ const ROUTING_URL = `${ROUTING_PROXY}/routing/7.0.0/global`;
 const TRANSIT_URL = `${ROUTING_PROXY}/public_transport/2.0`;
 // The key allows at most 10 intermediate points; keep chunks well inside it.
 const MAX_POINTS_PER_REQUEST = 10;
-const TRANSIT_TYPES = ["bus", "trolleybus", "tram", "metro", "shuttle_bus", "suburban_train", "mcd", "mcc", "light_metro"];
+const TRANSIT_TYPES = [
+  "bus",
+  "trolleybus",
+  "tram",
+  "metro",
+  "shuttle_bus",
+  "suburban_train",
+  "mcd",
+  "mcc",
+  "light_metro",
+];
 // Gaps shorter than this between a stop and the road line are not worth a connector.
 const CONNECTOR_MIN_METERS = 8;
 
@@ -39,11 +50,25 @@ const cache = new Map<string, Promise<RoadRoute>>();
 const STORAGE_PREFIX = "dgis-route:v1:";
 const STORAGE_INDEX = "dgis-route:v1:index";
 const STORAGE_MAX_ROUTES = 60;
+let cacheGeneration = 0;
+
+export function clearRoadRouteCache(): void {
+  cacheGeneration += 1;
+  cache.clear();
+  rateLimitedUntil = 0;
+  try {
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith(STORAGE_PREFIX))
+      .forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // The browser may forbid persistent storage.
+  }
+}
 
 function readStored(cacheKey: string): RoadRoute | null {
   try {
     const raw = localStorage.getItem(STORAGE_PREFIX + cacheKey);
-    return raw ? JSON.parse(raw) as RoadRoute : null;
+    return raw ? (JSON.parse(raw) as RoadRoute) : null;
   } catch {
     return null;
   }
@@ -53,9 +78,12 @@ function store(cacheKey: string, route: RoadRoute) {
   // Routes with missing legs are not stored: they are retried next time.
   if (route.failedLegs) return;
   try {
-    const index = (JSON.parse(localStorage.getItem(STORAGE_INDEX) ?? "[]") as string[]).filter((item) => item !== cacheKey);
+    const index = (JSON.parse(localStorage.getItem(STORAGE_INDEX) ?? "[]") as string[]).filter(
+      (item) => item !== cacheKey,
+    );
     index.push(cacheKey);
-    while (index.length > STORAGE_MAX_ROUTES) localStorage.removeItem(STORAGE_PREFIX + index.shift());
+    while (index.length > STORAGE_MAX_ROUTES)
+      localStorage.removeItem(STORAGE_PREFIX + index.shift());
     localStorage.setItem(STORAGE_PREFIX + cacheKey, JSON.stringify(route));
     localStorage.setItem(STORAGE_INDEX, JSON.stringify(index));
   } catch {
@@ -67,11 +95,19 @@ export function buildRoadRoute(points: LngLat[], transport: Transport): Promise<
   const cacheKey = `${transport}|${points.map(([lng, lat]) => `${lng.toFixed(6)},${lat.toFixed(6)}`).join(";")}`;
   let route = cache.get(cacheKey);
   if (!route) {
+    const generation = cacheGeneration;
     const stored = readStored(cacheKey);
     route = stored
       ? Promise.resolve(stored)
-      : (transport === "transit" ? buildTransitRoute(points) : buildStreetRoute(points, transport));
-    route.then((built) => { if (!stored) store(cacheKey, built); }, () => cache.delete(cacheKey));
+      : transport === "transit"
+        ? buildTransitRoute(points)
+        : buildStreetRoute(points, transport);
+    route.then(
+      (built) => {
+        if (!stored && generation === cacheGeneration) store(cacheKey, built);
+      },
+      () => cache.delete(cacheKey),
+    );
     cache.set(cacheKey, route);
   }
   return route;
@@ -81,12 +117,16 @@ function distanceMeters([lng1, lat1]: LngLat, [lng2, lat2]: LngLat) {
   const toRad = Math.PI / 180;
   const dLat = (lat2 - lat1) * toRad;
   const dLng = (lng2 - lng1) * toRad;
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLng / 2) ** 2;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLng / 2) ** 2;
   return 6_371_000 * 2 * Math.asin(Math.sqrt(a));
 }
 
 function connector(from: LngLat, to: LngLat | undefined): RoutePiece[] {
-  return to && distanceMeters(from, to) >= CONNECTOR_MIN_METERS ? [{ kind: "connector", coordinates: [from, to] }] : [];
+  return to && distanceMeters(from, to) >= CONNECTOR_MIN_METERS
+    ? [{ kind: "connector", coordinates: [from, to] }]
+    : [];
 }
 
 function linesFromWkt(wkt: string | undefined | null): LngLat[][] {
@@ -94,12 +134,19 @@ function linesFromWkt(wkt: string | undefined | null): LngLat[][] {
   const geometry = wkt.replace(/^SRID=\d+;/i, "").trim();
   const type = geometry.match(/^(LINESTRING|MULTILINESTRING)(?:\s+Z)?\s*\(/i)?.[1]?.toUpperCase();
   if (!type) return [];
-  const groups = type === "LINESTRING"
-    ? [geometry.slice(geometry.indexOf("(") + 1, geometry.lastIndexOf(")"))]
-    : [...geometry.matchAll(/\(([^()]+)\)/g)].map((match) => match[1]);
+  const groups =
+    type === "LINESTRING"
+      ? [geometry.slice(geometry.indexOf("(") + 1, geometry.lastIndexOf(")"))]
+      : [...geometry.matchAll(/\(([^()]+)\)/g)].map((match) => match[1]);
   return groups
-    .map((group) => group.split(",").map((pair) => pair.trim().split(/\s+/).slice(0, 2).map(Number) as LngLat))
-    .filter((line) => line.length >= 2 && line.every(([lng, lat]) => Number.isFinite(lng) && Number.isFinite(lat)));
+    .map((group) =>
+      group.split(",").map((pair) => pair.trim().split(/\s+/).slice(0, 2).map(Number) as LngLat),
+    )
+    .filter(
+      (line) =>
+        line.length >= 2 &&
+        line.every(([lng, lat]) => Number.isFinite(lng) && Number.isFinite(lat)),
+    );
 }
 
 // At most two requests in flight: bursts of parallel legs hit the rate limit.
@@ -118,12 +165,13 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
     if (Date.now() < rateLimitedUntil) throw new RoutingHttpError(429);
     const response = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...csrfHeaders() },
+      credentials: "include",
       body: JSON.stringify(body),
     });
     if (response.status === 429) rateLimitedUntil = Date.now() + RATE_LIMIT_PAUSE_MS;
     if (!response.ok) throw new RoutingHttpError(response.status);
-    return await response.json() as T;
+    return (await response.json()) as T;
   } finally {
     inFlight -= 1;
     waiting.shift()?.();
@@ -165,7 +213,10 @@ const streetTransport: Record<Exclude<Transport, "transit">, string> = {
   bicycle: "bicycle",
 };
 
-async function requestStreetChunk(points: LngLat[], transport: Exclude<Transport, "transit">): Promise<RoutePiece[] | null> {
+async function requestStreetChunk(
+  points: LngLat[],
+  transport: Exclude<Transport, "transit">,
+): Promise<RoutePiece[] | null> {
   const payload = {
     points: points.map(([lon, lat], index) => ({
       type: index === 0 || index === points.length - 1 ? "stop" : "pref",
@@ -182,7 +233,8 @@ async function requestStreetChunk(points: LngLat[], transport: Exclude<Transport
   const road = [
     ...linesFromWkt(route.begin_pedestrian_path?.geometry?.selection),
     ...(route.maneuvers ?? []).flatMap((maneuver) =>
-      (maneuver.outcoming_path?.geometry ?? []).flatMap((part) => linesFromWkt(part.selection))),
+      (maneuver.outcoming_path?.geometry ?? []).flatMap((part) => linesFromWkt(part.selection)),
+    ),
     ...linesFromWkt(route.end_pedestrian_path?.geometry?.selection),
   ];
   if (!road.length) return null;
@@ -195,24 +247,34 @@ async function requestStreetChunk(points: LngLat[], transport: Exclude<Transport
   return [...road.map((coordinates) => ({ kind: "road" as const, coordinates })), ...connectors];
 }
 
-async function buildStreetRoute(points: LngLat[], transport: Exclude<Transport, "transit">): Promise<RoadRoute> {
+async function buildStreetRoute(
+  points: LngLat[],
+  transport: Exclude<Transport, "transit">,
+): Promise<RoadRoute> {
   const chunks: LngLat[][] = [];
   // Chunks overlap at the boundary point so the line stays continuous.
   for (let start = 0; start < points.length - 1; start += MAX_POINTS_PER_REQUEST - 1) {
     chunks.push(points.slice(start, start + MAX_POINTS_PER_REQUEST));
   }
-  const results = await Promise.all(chunks.map(async (chunk) => {
-    const pieces = await requestStreetChunk(chunk, transport).catch(nullUnlessKeyProblem);
-    if (pieces) return { pieces, failedLegs: 0 };
-    // One unreachable stop (e.g. a car-free zone) fails the whole chunk:
-    // retry leg by leg so the rest of the route is still drawn by roads.
-    const legs = await Promise.all(chunk.slice(1).map(async (to, index) => {
-      const from = chunk[index];
-      const leg = await requestStreetChunk([from, to], transport).catch(nullUnlessKeyProblem);
-      return leg ?? [{ kind: "fallback" as const, coordinates: [from, to] }];
-    }));
-    return { pieces: legs.flat(), failedLegs: legs.filter((leg) => leg[0]?.kind === "fallback").length };
-  }));
+  const results = await Promise.all(
+    chunks.map(async (chunk) => {
+      const pieces = await requestStreetChunk(chunk, transport).catch(nullUnlessKeyProblem);
+      if (pieces) return { pieces, failedLegs: 0 };
+      // One unreachable stop (e.g. a car-free zone) fails the whole chunk:
+      // retry leg by leg so the rest of the route is still drawn by roads.
+      const legs = await Promise.all(
+        chunk.slice(1).map(async (to, index) => {
+          const from = chunk[index];
+          const leg = await requestStreetChunk([from, to], transport).catch(nullUnlessKeyProblem);
+          return leg ?? [{ kind: "fallback" as const, coordinates: [from, to] }];
+        }),
+      );
+      return {
+        pieces: legs.flat(),
+        failedLegs: legs.filter((leg) => leg[0]?.kind === "fallback").length,
+      };
+    }),
+  );
   return {
     pieces: results.flatMap((result) => result.pieces),
     failedLegs: results.reduce((sum, result) => sum + result.failedLegs, 0),
@@ -241,9 +303,14 @@ async function requestTransitLeg(from: LngLat, to: LngLat): Promise<RoutePiece[]
   if (!variant?.movements?.length) return null;
   const pieces: RoutePiece[] = variant.movements.flatMap((movement) => {
     const ride = movement.type === "passage";
-    const color = ride ? movement.metro?.color ?? movement.routes?.[0]?.color : undefined;
-    return (movement.alternatives?.[0]?.geometry ?? []).flatMap((part) => linesFromWkt(part.selection))
-      .map((coordinates) => ({ kind: ride ? "transit" as const : "walk" as const, coordinates, color }));
+    const color = ride ? (movement.metro?.color ?? movement.routes?.[0]?.color) : undefined;
+    return (movement.alternatives?.[0]?.geometry ?? [])
+      .flatMap((part) => linesFromWkt(part.selection))
+      .map((coordinates) => ({
+        kind: ride ? ("transit" as const) : ("walk" as const),
+        coordinates,
+        color,
+      }));
   });
   if (!pieces.length) return null;
   const first = pieces[0].coordinates[0];
@@ -252,15 +319,20 @@ async function requestTransitLeg(from: LngLat, to: LngLat): Promise<RoutePiece[]
 }
 
 async function buildTransitRoute(points: LngLat[]): Promise<RoadRoute> {
-  const legs = await Promise.all(points.slice(1).map(async (to, index) => {
-    const from = points[index];
-    const transit = await requestTransitLeg(from, to).catch(nullUnlessKeyProblem);
-    if (transit) return transit;
-    // No transit variant (too close, night, etc.): the engineer walks.
-    const walk = await requestStreetChunk([from, to], "walking").catch(nullUnlessKeyProblem);
-    return walk?.map((piece) => (piece.kind === "road" ? { ...piece, kind: "walk" as const } : piece))
-      ?? [{ kind: "fallback" as const, coordinates: [from, to] }];
-  }));
+  const legs = await Promise.all(
+    points.slice(1).map(async (to, index) => {
+      const from = points[index];
+      const transit = await requestTransitLeg(from, to).catch(nullUnlessKeyProblem);
+      if (transit) return transit;
+      // No transit variant (too close, night, etc.): the engineer walks.
+      const walk = await requestStreetChunk([from, to], "walking").catch(nullUnlessKeyProblem);
+      return (
+        walk?.map((piece) =>
+          piece.kind === "road" ? { ...piece, kind: "walk" as const } : piece,
+        ) ?? [{ kind: "fallback" as const, coordinates: [from, to] }]
+      );
+    }),
+  );
   return {
     pieces: legs.flat(),
     failedLegs: legs.filter((leg) => leg.length === 1 && leg[0].kind === "fallback").length,

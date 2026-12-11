@@ -26,5 +26,9 @@ class UploadedFile(Base):
     content_type: Mapped[str] = mapped_column(sa.String(255))
     size_bytes: Mapped[int] = mapped_column(sa.BigInteger())
     s3_bucket: Mapped[str] = mapped_column(sa.String(255))
-    s3_key: Mapped[str] = mapped_column(sa.String(1024), unique=True)
+    s3_key: Mapped[str] = mapped_column(sa.String(1024))
     created_at: Mapped[datetime] = mapped_column(sa.DateTime(), server_default=sa.func.now())
+
+    __table_args__ = (
+        sa.UniqueConstraint("workspace_id", "s3_key", name="uq_uploaded_file_workspace_key"),
+    )

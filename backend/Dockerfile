@@ -21,9 +21,8 @@ WORKDIR /app
 
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
 COPY --from=builder --chown=app:app /app/src /app/src
-# config.toml is optional (git-ignored): without it every setting comes from
-# defaults and environment variables (e.g. GEOCODING__API_KEY).
-COPY --chown=app:app alembic.ini config.toml* ./
+# The working config is mounted read-only at runtime, never baked into the image.
+COPY --chown=app:app alembic.ini config.toml.example ./
 COPY --chown=app:app alembic ./alembic
 
 USER app

@@ -2,8 +2,10 @@ import { load } from "@2gis/mapgl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Compass, LocateFixed, Map as MapIcon, Minus, Plus } from "lucide-react";
 import { buildRoadRoute, RoutingHttpError, type LngLat, type RoutePiece } from "../api/dgisRouting";
+import { isMapKeyError, useMapKeys } from "../hooks/useMapKeys";
 import type { DetailedRoute, Engineer, OverviewRoutesResponse, RequestItem } from "../api/types";
-import { formatTime, statusLabels, transportLabels } from "./ui";
+import { formatTime } from "./format";
+import { statusLabels, transportLabels } from "./labels";
 
 interface MapPanelProps {
   requests: RequestItem[];
@@ -20,9 +22,13 @@ type MapGlApi = Awaited<ReturnType<typeof load>>;
 type MapInstance = InstanceType<MapGlApi["Map"]>;
 type Destructible = { destroy: () => void };
 type PointCluster = { key: string; center: LngLat; requests: RequestItem[] };
-type RouteStopGroup = { key: string; coordinates: LngLat; sequences: number[]; requests: RequestItem[] };
+type RouteStopGroup = {
+  key: string;
+  coordinates: LngLat;
+  sequences: number[];
+  requests: RequestItem[];
+};
 
-const MAP_KEY = import.meta.env.VITE_2GIS_KEY?.trim() ?? "";
 const ROUTE_COLOR = "#165dff";
 const OUTLINE_COLOR = "#15202d";
 const FALLBACK_COLOR = "#e5484d";
@@ -35,9 +41,6 @@ const OVERVIEW_MAX_ZOOM = 14;
 // cannot be split any further.
 const CLUSTER_ZOOM = 17;
 const ROUTE_MAX_ZOOM = 16;
-// Start fetching the MapGL runtime as soon as this module is evaluated instead
-// of waiting for the map component effect. The loader caches this promise.
-const mapApiPromise = MAP_KEY ? load() : null;
 
 const samePoint = (left: LngLat, right: LngLat) => left[0] === right[0] && left[1] === right[1];
 const pointKey = ([lng, lat]: LngLat) => `${lng.toFixed(6)}:${lat.toFixed(6)}`;
@@ -47,40 +50,70 @@ function boundsOf(points: LngLat[]) {
   const longitudes = points.map((point) => point[0]);
   const latitudes = points.map((point) => point[1]);
   // A single point (or several at one address) still needs a visible area.
-  const pad = Math.max(...longitudes) - Math.min(...longitudes) < 0.004 && Math.max(...latitudes) - Math.min(...latitudes) < 0.004 ? 0.006 : 0;
+  const pad =
+    Math.max(...longitudes) - Math.min(...longitudes) < 0.004 &&
+    Math.max(...latitudes) - Math.min(...latitudes) < 0.004
+      ? 0.006
+      : 0;
   return {
     southWest: [Math.min(...longitudes) - pad, Math.min(...latitudes) - pad],
     northEast: [Math.max(...longitudes) + pad, Math.max(...latitudes) + pad],
   };
 }
 
-function createClusters(requests: RequestItem[], map: MapInstance | null, zoom: number): PointCluster[] {
+function createClusters(
+  requests: RequestItem[],
+  map: MapInstance | null,
+  zoom: number,
+): PointCluster[] {
   const clusters: Array<PointCluster & { pixel: number[] }> = [];
   requests.forEach((request) => {
     const pixel = map?.project(request.coordinates) ?? [0, 0];
     // At high zoom still group requests with identical coordinates so none is
     // hidden under another marker. Repeated clicks cycle through that group.
-    const target = zoom >= NO_CLUSTER_ZOOM || !map
-      ? clusters.find((cluster) => samePoint(cluster.requests[0].coordinates, request.coordinates))
-      : clusters.find((cluster) => Math.hypot(cluster.pixel[0] - pixel[0], cluster.pixel[1] - pixel[1]) < CLUSTER_RADIUS_PX);
+    const target =
+      zoom >= NO_CLUSTER_ZOOM || !map
+        ? clusters.find((cluster) =>
+            samePoint(cluster.requests[0].coordinates, request.coordinates),
+          )
+        : clusters.find(
+            (cluster) =>
+              Math.hypot(cluster.pixel[0] - pixel[0], cluster.pixel[1] - pixel[1]) <
+              CLUSTER_RADIUS_PX,
+          );
     if (target) target.requests.push(request);
-    else clusters.push({ key: pointKey(request.coordinates), center: request.coordinates, requests: [request], pixel });
+    else
+      clusters.push({
+        key: pointKey(request.coordinates),
+        center: request.coordinates,
+        requests: [request],
+        pixel,
+      });
   });
   return clusters.map(({ key, requests: clusterRequests }) => ({
     key,
     // A lone request stays exactly on its address; a group sits at its centroid.
-    center: clusterRequests.length === 1
-      ? clusterRequests[0].coordinates
-      : [
-        clusterRequests.reduce((sum, item) => sum + item.coordinates[0], 0) / clusterRequests.length,
-        clusterRequests.reduce((sum, item) => sum + item.coordinates[1], 0) / clusterRequests.length,
-      ],
+    center:
+      clusterRequests.length === 1
+        ? clusterRequests[0].coordinates
+        : [
+            clusterRequests.reduce((sum, item) => sum + item.coordinates[0], 0) /
+              clusterRequests.length,
+            clusterRequests.reduce((sum, item) => sum + item.coordinates[1], 0) /
+              clusterRequests.length,
+          ],
     requests: clusterRequests,
   }));
 }
 
 function requestTypeClass(request: RequestItem) {
-  return request.bk_type === "Авария" ? "emergency" : request.bk_type === "Подключение" ? "connection" : request.bk_type === "Дозаказ" ? "additional" : "local";
+  return request.bk_type === "Авария"
+    ? "emergency"
+    : request.bk_type === "Подключение"
+      ? "connection"
+      : request.bk_type === "Дозаказ"
+        ? "additional"
+        : "local";
 }
 
 function svgIcon(paths: string[], size = 16) {
@@ -132,7 +165,12 @@ function requestTooltip(request: RequestItem, prefix = "") {
   );
 }
 
-function cycleOnClick(element: HTMLElement, requests: RequestItem[], selectedRequestId: string | null, onSelectRequest: (requestId: string) => void) {
+function cycleOnClick(
+  element: HTMLElement,
+  requests: RequestItem[],
+  selectedRequestId: string | null,
+  onSelectRequest: (requestId: string) => void,
+) {
   element.addEventListener("click", (event) => {
     event.stopPropagation();
     const currentIndex = requests.findIndex((item) => item.id === selectedRequestId);
@@ -165,18 +203,29 @@ function createMarkerContent(
     request.status === "COMPLETED" ? "is-completed" : "",
     cluster.requests.length > 1 ? "is-cluster" : "",
     muted && !selected ? "is-muted" : "",
-  ].filter(Boolean).join(" ");
+  ]
+    .filter(Boolean)
+    .join(" ");
   const isGroup = cluster.requests.length > 1;
-  marker.setAttribute("aria-label", isGroup
-    ? `${cluster.requests.length} заявок${canSplitByZoom ? ": приблизить" : " по одному адресу"}`
-    : `Открыть заявку ${request.external_id}: ${request.bk_type}`);
+  marker.setAttribute(
+    "aria-label",
+    isGroup
+      ? `${cluster.requests.length} заявок${canSplitByZoom ? ": приблизить" : " по одному адресу"}`
+      : `Открыть заявку ${request.external_id}: ${request.bk_type}`,
+  );
   if (isGroup) marker.textContent = String(cluster.requests.length);
   else marker.appendChild(svgIcon(typeIconPaths[typeClass]));
-  marker.appendChild(!isGroup
-    ? requestTooltip(request)
-    : canSplitByZoom
-      ? tooltip(`${cluster.requests.length} заявок рядом`, "Нажмите, чтобы приблизить", "")
-      : tooltip(`${cluster.requests.length} заявок по одному адресу`, request.address || request.district, "Нажимайте, чтобы переключать заявки"));
+  marker.appendChild(
+    !isGroup
+      ? requestTooltip(request)
+      : canSplitByZoom
+        ? tooltip(`${cluster.requests.length} заявок рядом`, "Нажмите, чтобы приблизить", "")
+        : tooltip(
+            `${cluster.requests.length} заявок по одному адресу`,
+            request.address || request.district,
+            "Нажимайте, чтобы переключать заявки",
+          ),
+  );
   if (isGroup && canSplitByZoom) {
     marker.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -186,7 +235,11 @@ function createMarkerContent(
   return marker;
 }
 
-function createStopContent(group: RouteStopGroup, selectedRequestId: string | null, onSelectRequest: (requestId: string) => void) {
+function createStopContent(
+  group: RouteStopGroup,
+  selectedRequestId: string | null,
+  onSelectRequest: (requestId: string) => void,
+) {
   const request = group.requests[0];
   const marker = document.createElement("button");
   marker.type = "button";
@@ -195,12 +248,23 @@ function createStopContent(group: RouteStopGroup, selectedRequestId: string | nu
     group.requests.some((item) => item.id === selectedRequestId) ? "is-selected" : "",
     group.requests.some((item) => item.priority_rank === 1) ? "is-urgent" : "",
     group.requests.every((item) => item.status === "COMPLETED") ? "is-completed" : "",
-  ].filter(Boolean).join(" ");
+  ]
+    .filter(Boolean)
+    .join(" ");
   marker.textContent = group.sequences.join(",");
-  marker.setAttribute("aria-label", `Точка ${group.sequences.join(", ")} маршрута: ${request.external_id}`);
-  marker.appendChild(group.requests.length > 1
-    ? tooltip(`Точки ${group.sequences.join(", ")} · один адрес`, request.address || request.district, group.requests.map((item) => item.external_id).join(", "))
-    : requestTooltip(request, `${group.sequences[0]}. `));
+  marker.setAttribute(
+    "aria-label",
+    `Точка ${group.sequences.join(", ")} маршрута: ${request.external_id}`,
+  );
+  marker.appendChild(
+    group.requests.length > 1
+      ? tooltip(
+          `Точки ${group.sequences.join(", ")} · один адрес`,
+          request.address || request.district,
+          group.requests.map((item) => item.external_id).join(", "),
+        )
+      : requestTooltip(request, `${group.sequences[0]}. `),
+  );
   cycleOnClick(marker, group.requests, selectedRequestId, onSelectRequest);
   return marker;
 }
@@ -211,11 +275,15 @@ function createOfficeContent(active: boolean, engineersCount: number) {
   marker.setAttribute("role", "img");
   marker.setAttribute("aria-label", "Офис округа — стартовая точка маршрутов");
   marker.appendChild(svgIcon(flagIconPaths, 17));
-  marker.appendChild(tooltip(
-    "Офис округа",
-    active ? "Отсюда инженер начинает день" : `Старт ${engineersCount} ${engineersCount === 1 ? "бригады" : "бригад"}`,
-    "",
-  ));
+  marker.appendChild(
+    tooltip(
+      "Офис округа",
+      active
+        ? "Отсюда инженер начинает день"
+        : `Старт ${engineersCount} ${engineersCount === 1 ? "бригады" : "бригад"}`,
+      "",
+    ),
+  );
   return marker;
 }
 
@@ -227,7 +295,9 @@ function createHomeContent() {
   marker.setAttribute("role", "img");
   marker.setAttribute("aria-label", "Дом бригады — стартовая точка маршрута");
   marker.appendChild(svgIcon(homeIconPaths, 17));
-  marker.appendChild(tooltip("Дом бригады", "Удалённая бригада начинает день отсюда, а не из офиса", ""));
+  marker.appendChild(
+    tooltip("Дом бригады", "Удалённая бригада начинает день отсюда, а не из офиса", ""),
+  );
   return marker;
 }
 
@@ -244,19 +314,49 @@ function drawPiece(api: MapGlApi, map: MapInstance, piece: RoutePiece): Destruct
     case "transit":
       return [
         new api.Polyline(map, { ...common, width: 11, color: OUTLINE_COLOR, zIndex: 5 }),
-        new api.Polyline(map, { ...common, width: 7, color: piece.color ?? ROUTE_COLOR, zIndex: 7 }),
+        new api.Polyline(map, {
+          ...common,
+          width: 7,
+          color: piece.color ?? ROUTE_COLOR,
+          zIndex: 7,
+        }),
       ];
     case "walk":
       return [
         new api.Polyline(map, { ...common, width: 7, color: "#ffffff", zIndex: 5 }),
-        new api.Polyline(map, { ...common, width: 4, color: ROUTE_COLOR, dashLength: 6, gapLength: 5, gapColor: "#ffffff", zIndex: 6 }),
+        new api.Polyline(map, {
+          ...common,
+          width: 4,
+          color: ROUTE_COLOR,
+          dashLength: 6,
+          gapLength: 5,
+          gapColor: "#ffffff",
+          zIndex: 6,
+        }),
       ];
     case "connector":
-      return [new api.Polyline(map, { ...common, width: 3, color: OUTLINE_COLOR, dashLength: 4, gapLength: 4, zIndex: 8 })];
+      return [
+        new api.Polyline(map, {
+          ...common,
+          width: 3,
+          color: OUTLINE_COLOR,
+          dashLength: 4,
+          gapLength: 4,
+          zIndex: 8,
+        }),
+      ];
     case "fallback":
       return [
         new api.Polyline(map, { ...common, width: 7, color: "#ffffff", zIndex: 5 }),
-        new api.Polyline(map, { ...common, width: 4, color: FALLBACK_COLOR, dashLength: 10, gapLength: 7, gapColor: "#ffffff", zIndex: 6 }),
+        new api.Polyline(map, {
+          ...common,
+          width: 4,
+          color: FALLBACK_COLOR,
+          dashLength: 10,
+          gapLength: 7,
+          gapColor: "#ffffff",
+          zIndex: 6,
+        }),
       ];
   }
 }
@@ -266,11 +366,32 @@ function pluralLegs(count: number) {
 }
 
 export function MapPanel(props: MapPanelProps) {
+  const keys = useMapKeys();
+  return (
+    <MapCanvas
+      key={keys.attempt}
+      {...props}
+      mapKey={keys.apiKey}
+      mapKeyError={keys.error}
+      onMapKeyRejected={keys.rejectKey}
+    />
+  );
+}
+
+function MapCanvas(
+  props: MapPanelProps & {
+    mapKey: string | null;
+    mapKeyError: string | null;
+    onMapKeyRejected: () => void;
+  },
+) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapInstance | null>(null);
   const [mapApi, setMapApi] = useState<MapGlApi | null>(null);
   const [mapReady, setMapReady] = useState(false);
-  const [mapError, setMapError] = useState<string | null>(null);
+  const [sdkError, setMapError] = useState<string | null>(null);
+  const mapError = props.mapKeyError ?? sdkError;
+  const { mapKey, onMapKeyRejected } = props;
   const [zoom, setZoom] = useState(11);
   const [rotation, setRotation] = useState(0);
   const [pitch, setPitch] = useState(0);
@@ -279,9 +400,15 @@ export function MapPanel(props: MapPanelProps) {
   const [roadReady, setRoadReady] = useState(false);
   const [failedLegs, setFailedLegs] = useState(0);
 
-  const selectedEngineer = props.engineers.find((item) => item.id === props.selectedEngineerId) ?? null;
-  const selectedRoute = props.routes.routes.find((route) => route.engineer_id === props.selectedEngineerId);
-  const mappedRequests = useMemo(() => props.requests.filter((item) => item.mapping_state === "mapped"), [props.requests]);
+  const selectedEngineer =
+    props.engineers.find((item) => item.id === props.selectedEngineerId) ?? null;
+  const selectedRoute = props.routes.routes.find(
+    (route) => route.engineer_id === props.selectedEngineerId,
+  );
+  const mappedRequests = useMemo(
+    () => props.requests.filter((item) => item.mapping_state === "mapped"),
+    [props.requests],
+  );
 
   // One office per district. The plan API gives only each engineer's start;
   // office brigades all share the office point, while remote brigades start
@@ -295,7 +422,11 @@ export function MapPanel(props: MapPanelProps) {
       start.engineerIds.push(route.engineer_id);
       grouped.set(key, start);
     });
-    return [...grouped.values()].sort((left, right) => right.engineerIds.length - left.engineerIds.length)[0] ?? null;
+    return (
+      [...grouped.values()].sort(
+        (left, right) => right.engineerIds.length - left.engineerIds.length,
+      )[0] ?? null
+    );
   }, [props.routes]);
 
   // Ordered stops of the selected engineer; `request_ids` follow the plan sequence.
@@ -310,72 +441,100 @@ export function MapPanel(props: MapPanelProps) {
   const startsAtOffice = Boolean(startPoint && office && samePoint(startPoint, office.coordinates));
 
   const routePoints = useMemo(() => {
-    const points = [...(startPoint ? [startPoint] : []), ...routeStops.map((request) => request.coordinates)];
+    const points = [
+      ...(startPoint ? [startPoint] : []),
+      ...routeStops.map((request) => request.coordinates),
+    ];
     return points.filter((point, index) => index === 0 || !samePoint(point, points[index - 1]));
   }, [startPoint, routeStops]);
   const routePointsKey = routePoints.map(pointKey).join(";");
 
   const overviewPoints = useMemo(
-    () => [...mappedRequests.map((request) => request.coordinates), ...(office ? [office.coordinates] : [])],
+    () => [
+      ...mappedRequests.map((request) => request.coordinates),
+      ...(office ? [office.coordinates] : []),
+    ],
     [mappedRequests, office],
   );
   // Refit only when the set of points changes, not on every status update.
-  const overviewKey = useMemo(() => overviewPoints.map(pointKey).sort().join(";"), [overviewPoints]);
+  const overviewKey = useMemo(
+    () => overviewPoints.map(pointKey).sort().join(";"),
+    [overviewPoints],
+  );
 
-  const fitTo = useCallback((points: LngLat[], maxZoom: number, duration = 650) => {
-    const map = mapRef.current;
-    const bounds = boundsOf(points);
-    if (!map || !bounds) return;
-    map.fitBounds(bounds, {
-      // Leave room for the route caption on top and the legend at the bottom.
-      padding: { top: props.selectedEngineerId ? 84 : 60, right: 70, bottom: 64, left: 50 },
-      maxZoom,
-      animation: { duration, easing: "easeOutCubic" },
-    });
-  }, [props.selectedEngineerId]);
+  const fitTo = useCallback(
+    (points: LngLat[], maxZoom: number, duration = 650) => {
+      const map = mapRef.current;
+      const bounds = boundsOf(points);
+      if (!map || !bounds) return;
+      map.fitBounds(bounds, {
+        // Leave room for the route caption on top and the legend at the bottom.
+        padding: { top: props.selectedEngineerId ? 84 : 60, right: 70, bottom: 64, left: 50 },
+        maxZoom,
+        animation: { duration, easing: "easeOutCubic" },
+      });
+    },
+    [props.selectedEngineerId],
+  );
 
-  const zoomToCluster = useCallback((cluster: PointCluster) => {
-    const map = mapRef.current;
-    if (!map) return;
-    const points = cluster.requests.map((item) => item.coordinates);
-    const sameAddress = points.every((point) => samePoint(point, points[0]));
-    if (sameAddress) {
-      map.setCenter(points[0], { duration: 450 });
-      map.setZoom(CLUSTER_ZOOM, { duration: 450 });
-    } else {
-      // Frame just this group; the markers then split apart on screen.
-      fitTo(points, CLUSTER_ZOOM + 1, 450);
-    }
-  }, [fitTo]);
+  const zoomToCluster = useCallback(
+    (cluster: PointCluster) => {
+      const map = mapRef.current;
+      if (!map) return;
+      const points = cluster.requests.map((item) => item.coordinates);
+      const sameAddress = points.every((point) => samePoint(point, points[0]));
+      if (sameAddress) {
+        map.setCenter(points[0], { duration: 450 });
+        map.setZoom(CLUSTER_ZOOM, { duration: 450 });
+      } else {
+        // Frame just this group; the markers then split apart on screen.
+        fitTo(points, CLUSTER_ZOOM + 1, 450);
+      }
+    },
+    [fitTo],
+  );
 
   useEffect(() => {
-    if (!MAP_KEY || !containerRef.current) {
-      setMapError("Добавьте VITE_2GIS_KEY в frontend/.env");
-      return;
-    }
+    if (!containerRef.current || !mapKey) return;
     let disposed = false;
+    let rejected = false;
     let map: MapInstance | null = null;
     setMapError(null);
-    void mapApiPromise?.then((api) => {
-      if (disposed || !containerRef.current) return;
-      map = new api.Map(containerRef.current, {
-        key: MAP_KEY,
-        center: [37.62, 55.75],
-        zoom: 10,
-        zoomControl: false,
-        enableTrackResize: true,
-        defaultBackgroundColor: "#181818",
+    void load()
+      .then((api) => {
+        if (disposed || !containerRef.current) return;
+        map = new api.Map(containerRef.current, {
+          key: mapKey,
+          center: [37.62, 55.75],
+          zoom: 10,
+          zoomControl: false,
+          enableTrackResize: true,
+          defaultBackgroundColor: "#181818",
+        });
+        const handleFirstIdle = () => {
+          if (!disposed && !rejected) setMapReady(true);
+          map?.off("idle", handleFirstIdle);
+        };
+        map.on("idle", handleFirstIdle);
+        map.on("error", (error) => {
+          if (disposed || rejected) return;
+          if (isMapKeyError(error)) {
+            rejected = true;
+            setMapReady(false);
+            onMapKeyRejected();
+          } else {
+            setMapError(
+              "Не удалось отобразить карту 2ГИС. Проверьте подключение и поддержку WebGL.",
+            );
+          }
+        });
+        mapRef.current = map;
+        setMapApi(api);
+      })
+      .catch(() => {
+        if (!disposed)
+          setMapError("Не удалось загрузить карту 2ГИС. Проверьте ключ и подключение к интернету.");
       });
-      const handleFirstIdle = () => {
-        if (!disposed) setMapReady(true);
-        map?.off("idle", handleFirstIdle);
-      };
-      map.on("idle", handleFirstIdle);
-      mapRef.current = map;
-      setMapApi(api);
-    }).catch(() => {
-      if (!disposed) setMapError("Не удалось загрузить карту 2ГИС. Проверьте ключ и подключение к интернету.");
-    });
     return () => {
       disposed = true;
       setMapApi(null);
@@ -383,7 +542,7 @@ export function MapPanel(props: MapPanelProps) {
       map?.destroy();
       if (mapRef.current === map) mapRef.current = null;
     };
-  }, []);
+  }, [mapKey, onMapKeyRejected]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -394,13 +553,17 @@ export function MapPanel(props: MapPanelProps) {
       setPitch(map.getPitch());
     };
     map.on("moveend", updateView);
-    return () => { map.off("moveend", updateView); };
+    return () => {
+      map.off("moveend", updateView);
+    };
   }, [mapApi]);
 
   // Camera: the whole district on open / district switch / deselection, the
   // engineer's office and stops when an engineer is selected. Waiting for the
   // first `idle` guarantees the container has its real size before fitting.
-  const focusRequest = props.selectedEngineerId ? null : mappedRequests.find((item) => item.id === props.selectedRequestId) ?? null;
+  const focusRequest = props.selectedEngineerId
+    ? null
+    : (mappedRequests.find((item) => item.id === props.selectedRequestId) ?? null);
   const flyToRequest = useCallback((request: RequestItem) => {
     const map = mapRef.current;
     if (!map) return;
@@ -439,7 +602,12 @@ export function MapPanel(props: MapPanelProps) {
     const grouped = new Map<string, RouteStopGroup>();
     routeStops.forEach((request, index) => {
       const key = pointKey(request.coordinates);
-      const group = grouped.get(key) ?? { key, coordinates: request.coordinates, sequences: [], requests: [] };
+      const group = grouped.get(key) ?? {
+        key,
+        coordinates: request.coordinates,
+        sequences: [],
+        requests: [],
+      };
       group.sequences.push(index + 1);
       group.requests.push(request);
       grouped.set(key, group);
@@ -452,8 +620,19 @@ export function MapPanel(props: MapPanelProps) {
     if (!mapApi || !map) return;
     const objects: Destructible[] = [];
     const muted = Boolean(selectedEngineer);
-    const addMarker = (coordinates: LngLat, content: HTMLElement, size: number, baseZIndex: number) => {
-      const marker = new mapApi.HtmlMarker(map, { coordinates, html: content, anchor: [size / 2, size / 2], interactive: true, zIndex: baseZIndex });
+    const addMarker = (
+      coordinates: LngLat,
+      content: HTMLElement,
+      size: number,
+      baseZIndex: number,
+    ) => {
+      const marker = new mapApi.HtmlMarker(map, {
+        coordinates,
+        html: content,
+        anchor: [size / 2, size / 2],
+        interactive: true,
+        zIndex: baseZIndex,
+      });
       const bringToFront = () => marker.setZIndex(1000);
       const restoreLayer = () => marker.setZIndex(baseZIndex);
       content.addEventListener("mouseenter", bringToFront);
@@ -466,29 +645,64 @@ export function MapPanel(props: MapPanelProps) {
     clusters.forEach((cluster) => {
       const selected = cluster.requests.some((item) => item.id === props.selectedRequestId);
       const size = muted && !selected ? 20 : cluster.requests.length > 1 || selected ? 34 : 30;
-      const sameAddress = cluster.requests.every((item) => samePoint(item.coordinates, cluster.requests[0].coordinates));
+      const sameAddress = cluster.requests.every((item) =>
+        samePoint(item.coordinates, cluster.requests[0].coordinates),
+      );
       const canSplitByZoom = !sameAddress || zoom < CLUSTER_ZOOM - 0.5;
       addMarker(
         cluster.center,
-        createMarkerContent(cluster, props.selectedRequestId, muted, canSplitByZoom, props.onSelectRequest, zoomToCluster),
+        createMarkerContent(
+          cluster,
+          props.selectedRequestId,
+          muted,
+          canSplitByZoom,
+          props.onSelectRequest,
+          zoomToCluster,
+        ),
         size,
         selected ? 30 : muted ? 10 : 20,
       );
     });
     stopGroups.forEach((group) => {
       const selected = group.requests.some((item) => item.id === props.selectedRequestId);
-      addMarker(group.coordinates, createStopContent(group, props.selectedRequestId, props.onSelectRequest), group.sequences.length > 1 ? 34 : 30, selected ? 45 : 40);
+      addMarker(
+        group.coordinates,
+        createStopContent(group, props.selectedRequestId, props.onSelectRequest),
+        group.sequences.length > 1 ? 34 : 30,
+        selected ? 45 : 40,
+      );
     });
     // The pin's tip (34×42 badge, tip at the bottom centre) marks the point.
     const addPin = (coordinates: LngLat, content: HTMLElement) =>
-      objects.push(new mapApi.HtmlMarker(map, { coordinates, html: content, anchor: [17, 42], interactive: true, zIndex: 50 }));
+      objects.push(
+        new mapApi.HtmlMarker(map, {
+          coordinates,
+          html: content,
+          anchor: [17, 42],
+          interactive: true,
+          zIndex: 50,
+        }),
+      );
     // The office stays visible as a landmark; it is highlighted when it is the
     // selected engineer's start.
-    if (office) addPin(office.coordinates, createOfficeContent(startsAtOffice, office.engineerIds.length));
+    if (office)
+      addPin(office.coordinates, createOfficeContent(startsAtOffice, office.engineerIds.length));
     if (startPoint && !startsAtOffice) addPin(startPoint, createHomeContent());
 
     return () => objects.forEach((object) => object.destroy());
-  }, [clusters, mapApi, office, props.onSelectRequest, props.selectedRequestId, selectedEngineer, startPoint, startsAtOffice, stopGroups, zoom, zoomToCluster]);
+  }, [
+    clusters,
+    mapApi,
+    office,
+    props.onSelectRequest,
+    props.selectedRequestId,
+    selectedEngineer,
+    startPoint,
+    startsAtOffice,
+    stopGroups,
+    zoom,
+    zoomToCluster,
+  ]);
 
   // Road geometry for the selected engineer: office → stops in plan order,
   // by the engineer's own transport (car, walking, bicycle or public transport).
@@ -497,41 +711,71 @@ export function MapPanel(props: MapPanelProps) {
     const map = mapRef.current;
     setFailedLegs(0);
     if (!mapApi || !map || !props.selectedEngineerId || !transport) {
-      setRoadLoading(false); setRoadReady(false); setRoadError(null);
+      setRoadLoading(false);
+      setRoadReady(false);
+      setRoadError(null);
       return;
     }
     if (routePoints.length < 2) {
-      setRoadLoading(false); setRoadReady(false);
-      setRoadError(routeStops.length ? "Нет координат офиса для построения маршрута." : "У инженера нет заявок на карте.");
+      setRoadLoading(false);
+      setRoadReady(false);
+      setRoadError(
+        routeStops.length
+          ? "Нет координат офиса для построения маршрута."
+          : "У инженера нет заявок на карте.",
+      );
       return;
     }
     let disposed = false;
     const lines: Destructible[] = [];
-    setRoadLoading(true); setRoadReady(false); setRoadError(null);
-    buildRoadRoute(routePoints, transport).then((route) => {
-      if (disposed) return;
-      route.pieces.forEach((piece) => lines.push(...drawPiece(mapApi, map, piece)));
-      setFailedLegs(route.failedLegs);
-      setRoadReady(route.failedLegs < routePoints.length - 1);
-      setRoadError(route.failedLegs >= routePoints.length - 1 ? "2ГИС не нашёл маршрут — показаны прямые отрезки." : null);
-      setRoadLoading(false);
-      // Roads may bend outside the stops' bounding box: include them in view.
-      fitTo([...routePoints, ...route.pieces.flatMap((piece) => piece.coordinates)], ROUTE_MAX_ZOOM, 450);
-    }).catch((error: unknown) => {
-      if (disposed) return;
-      // Without road geometry still show the visiting order as straight dashes.
-      routePoints.slice(1).forEach((to, index) =>
-        lines.push(...drawPiece(mapApi, map, { kind: "fallback", coordinates: [routePoints[index], to] })));
-      setRoadError(error instanceof RoutingHttpError && error.status === 429
-        ? "Лимит запросов 2ГИС исчерпан — точки соединены по прямой."
-        : error instanceof RoutingHttpError && (error.status === 401 || error.status === 403)
-          ? `2ГИС отклонил ключ маршрутизации (HTTP ${error.status}). Нужен доступ к Routing API.`
-          : error instanceof RoutingHttpError
-            ? `2ГИС не построил маршрут (HTTP ${error.status}).`
-            : "2ГИС не ответил. Проверьте подключение к интернету.");
-      setRoadLoading(false);
-    });
-    return () => { disposed = true; lines.forEach((line) => line.destroy()); };
+    setRoadLoading(true);
+    setRoadReady(false);
+    setRoadError(null);
+    buildRoadRoute(routePoints, transport)
+      .then((route) => {
+        if (disposed) return;
+        route.pieces.forEach((piece) => lines.push(...drawPiece(mapApi, map, piece)));
+        setFailedLegs(route.failedLegs);
+        setRoadReady(route.failedLegs < routePoints.length - 1);
+        setRoadError(
+          route.failedLegs >= routePoints.length - 1
+            ? "2ГИС не нашёл маршрут — показаны прямые отрезки."
+            : null,
+        );
+        setRoadLoading(false);
+        // Roads may bend outside the stops' bounding box: include them in view.
+        fitTo(
+          [...routePoints, ...route.pieces.flatMap((piece) => piece.coordinates)],
+          ROUTE_MAX_ZOOM,
+          450,
+        );
+      })
+      .catch((error: unknown) => {
+        if (disposed) return;
+        // Without road geometry still show the visiting order as straight dashes.
+        routePoints.slice(1).forEach((to, index) =>
+          lines.push(
+            ...drawPiece(mapApi, map, {
+              kind: "fallback",
+              coordinates: [routePoints[index], to],
+            }),
+          ),
+        );
+        setRoadError(
+          error instanceof RoutingHttpError && error.status === 429
+            ? "Лимит запросов 2ГИС исчерпан — точки соединены по прямой."
+            : error instanceof RoutingHttpError && (error.status === 401 || error.status === 403)
+              ? `2ГИС отклонил ключ маршрутизации (HTTP ${error.status}). Нужен доступ к Routing API.`
+              : error instanceof RoutingHttpError
+                ? `2ГИС не построил маршрут (HTTP ${error.status}).`
+                : "2ГИС не ответил. Проверьте подключение к интернету.",
+        );
+        setRoadLoading(false);
+      });
+    return () => {
+      disposed = true;
+      lines.forEach((line) => line.destroy());
+    };
     // routePoints is tracked through routePointsKey.
   }, [mapApi, props.selectedEngineerId, transport, routePointsKey]);
 
@@ -561,35 +805,108 @@ export function MapPanel(props: MapPanelProps) {
     ? failedLegs
       ? `${failedLegs} ${pluralLegs(failedLegs)} без маршрута 2ГИС — пунктир`
       : `${transport ? transportLabels[transport].toLowerCase() : ""} · по данным 2ГИС`
-    : roadError ?? "Маршрут не построен";
+    : (roadError ?? "Маршрут не построен");
 
   return (
     <div className="map-panel mapgl-panel">
       <div ref={containerRef} className="mapgl-map" aria-label="Карта заявок 2ГИС" />
-      {!mapReady && !mapError ? <div className="map-provider-state"><span className="map-loading-orbit"><i /></span><strong>Загружаем карту 2ГИС</strong><small>Подготавливаем районы и маршруты</small></div> : null}
-      {mapError ? <div className="map-provider-state error"><strong>Карта недоступна</strong><span>{mapError}</span></div> : null}
+      {!mapReady && !mapError ? (
+        <div className="map-provider-state">
+          <span className="map-loading-orbit">
+            <i />
+          </span>
+          <strong>Загружаем карту 2ГИС</strong>
+          <small>Подготавливаем районы и маршруты</small>
+        </div>
+      ) : null}
+      {mapError ? (
+        <div className="map-provider-state error">
+          <strong>Карта недоступна</strong>
+          <span>{mapError}</span>
+        </div>
+      ) : null}
 
       <div className="mapgl-controls" aria-label="Масштаб карты">
-        <button onClick={() => mapRef.current?.setZoom((mapRef.current?.getZoom() ?? 11) + 1, { duration: 250 })} aria-label="Приблизить"><Plus size={18} /></button>
-        <button onClick={() => mapRef.current?.setZoom((mapRef.current?.getZoom() ?? 11) - 1, { duration: 250 })} aria-label="Отдалить"><Minus size={18} /></button>
-        <button onClick={fitCurrent} aria-label={props.selectedEngineerId ? "Показать маршрут целиком" : "Показать все заявки"} title={props.selectedEngineerId ? "Показать маршрут целиком" : "Показать все заявки"}><LocateFixed size={17} /></button>
-        <button onClick={resetNorth} aria-label="Компас: повернуть на север" title="Повернуть на север"><Compass size={18} style={{ transform: `rotate(${-rotation}deg)` }} /></button>
-        <button className={pitch > .5 || Math.abs(rotation) > .5 ? "is-active" : ""} onClick={reset2D} aria-label="Вернуться в 2D" title="Вернуться в 2D"><MapIcon size={17} /><span>2D</span></button>
+        <button
+          onClick={() =>
+            mapRef.current?.setZoom((mapRef.current?.getZoom() ?? 11) + 1, { duration: 250 })
+          }
+          aria-label="Приблизить"
+        >
+          <Plus size={18} />
+        </button>
+        <button
+          onClick={() =>
+            mapRef.current?.setZoom((mapRef.current?.getZoom() ?? 11) - 1, { duration: 250 })
+          }
+          aria-label="Отдалить"
+        >
+          <Minus size={18} />
+        </button>
+        <button
+          onClick={fitCurrent}
+          aria-label={props.selectedEngineerId ? "Показать маршрут целиком" : "Показать все заявки"}
+          title={props.selectedEngineerId ? "Показать маршрут целиком" : "Показать все заявки"}
+        >
+          <LocateFixed size={17} />
+        </button>
+        <button
+          onClick={resetNorth}
+          aria-label="Компас: повернуть на север"
+          title="Повернуть на север"
+        >
+          <Compass size={18} style={{ transform: `rotate(${-rotation}deg)` }} />
+        </button>
+        <button
+          className={pitch > 0.5 || Math.abs(rotation) > 0.5 ? "is-active" : ""}
+          onClick={reset2D}
+          aria-label="Вернуться в 2D"
+          title="Вернуться в 2D"
+        >
+          <MapIcon size={17} />
+          <span>2D</span>
+        </button>
       </div>
 
-      <div className="map-provider-badge"><span>2ГИС</span> MapGL</div>
+      <div className="map-provider-badge">
+        <span>2ГИС</span> MapGL
+      </div>
       <div className="map-key">
-        <span><i className="map-dot office" /> Офис округа</span>
-        <span><i className="map-dot urgent" /> Авария</span>
-        <span><i className="map-dot connection" /> Подключение</span>
-        <span><i className="map-dot additional" /> Дозаказ</span>
-        <span><i className="map-dot local" /> Локальная</span>
+        <span>
+          <i className="map-dot office" /> Офис округа
+        </span>
+        <span>
+          <i className="map-dot urgent" /> Авария
+        </span>
+        <span>
+          <i className="map-dot connection" /> Подключение
+        </span>
+        <span>
+          <i className="map-dot additional" /> Дозаказ
+        </span>
+        <span>
+          <i className="map-dot local" /> Локальная
+        </span>
       </div>
       {selectedEngineer ? (
         <div className="map-route-caption">
-          <i className="route-live-signal" style={{ "--route-color": ROUTE_COLOR } as React.CSSProperties} />
-          <div><strong>{selectedEngineer.name}</strong><span>{stopsCount} {stopsCount === 1 ? "точка" : stopsCount >= 2 && stopsCount <= 4 ? "точки" : "точек"} · {startsAtOffice ? "старт из офиса" : "старт из дома бригады"}</span></div>
-          {props.routeLoading || roadLoading ? <span className="mini-spinner" /> : <em className={roadReady && !failedLegs ? "" : "route-error"}>{routeStatus}</em>}
+          <i
+            className="route-live-signal"
+            style={{ "--route-color": ROUTE_COLOR } as React.CSSProperties}
+          />
+          <div>
+            <strong>{selectedEngineer.name}</strong>
+            <span>
+              {stopsCount}{" "}
+              {stopsCount === 1 ? "точка" : stopsCount >= 2 && stopsCount <= 4 ? "точки" : "точек"}{" "}
+              · {startsAtOffice ? "старт из офиса" : "старт из дома бригады"}
+            </span>
+          </div>
+          {props.routeLoading || roadLoading ? (
+            <span className="mini-spinner" />
+          ) : (
+            <em className={roadReady && !failedLegs ? "" : "route-error"}>{routeStatus}</em>
+          )}
         </div>
       ) : null}
     </div>

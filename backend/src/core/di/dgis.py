@@ -4,7 +4,9 @@ import httpx
 from dishka import Provider, Scope, provide
 
 from src.config import cfg
+from src.core.db.db import Session
 from src.core.dgis import DgisClient, DgisMatrixService
+from src.core.external_api import ExternalApiStore
 
 
 class DgisProvider(Provider):
@@ -16,7 +18,7 @@ class DgisProvider(Provider):
             base_url=cfg.dgis.base_url,
             timeout=cfg.dgis.timeout_seconds,
         ) as session:
-            yield DgisClient(session)
+            yield DgisClient(session, ExternalApiStore(Session))
 
     @provide(scope=Scope.APP)
     def get_dgis_matrix_service(self, client: DgisClient) -> DgisMatrixService:

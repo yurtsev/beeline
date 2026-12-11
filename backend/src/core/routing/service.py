@@ -160,9 +160,7 @@ class RoutingService:
     ) -> tuple[list[list[int | None]], list[list[Decimal | None]]]:
         coordinates = ";".join(f"{point.longitude},{point.latitude}" for point in points)
         try:
-            response = await self._client.get().get(
-                f"{url}/{coordinates}", params={"annotations": "duration,distance"}
-            )
+            response = await self._client.table(f"{url}/{coordinates}")
             response.raise_for_status()
             payload = response.json()
         except httpx.HTTPStatusError as exc:

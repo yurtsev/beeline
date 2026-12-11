@@ -1,11 +1,20 @@
 from __future__ import annotations
 
-from sqlalchemy import inspect
-from sqlalchemy.orm import as_declarative, declared_attr
+import uuid
+
+from sqlalchemy import Uuid, inspect
+from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
 
 
-@as_declarative()
-class Base:
+class Base(DeclarativeBase):
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        nullable=False,
+        index=True,
+        default=lambda: uuid.UUID(int=0),
+        server_default="00000000-0000-0000-0000-000000000000",
+    )
+
     @declared_attr.directive
     def __tablename__(cls: type) -> str:
         return cls.__name__.lower()
